@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     This never invokes the compiler and never requires a successful build.  It injects
-    emacs\DumpCompileInfo.targets into each .vcxproj via
+    tools\emacs\DumpCompileInfo.targets into each .vcxproj via
     /p:CustomAfterMicrosoftCommonTargets and runs only the DumpCompileInfo target, so
     MSBuild performs the full property/item evaluation (toolset pin, property sheets,
     ItemDefinitionGroup inheritance, CharacterSet/UseOfMfc defines) and hands back the
@@ -29,10 +29,10 @@
     Full path to MSBuild.exe.  Auto-detected via vswhere when omitted.
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File emacs\gen-compile-commands.ps1
+    powershell -ExecutionPolicy Bypass -File tools\emacs\gen-compile-commands.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File emacs\gen-compile-commands.ps1 -Configuration Release -Platform x64
+    powershell -ExecutionPolicy Bypass -File tools\emacs\gen-compile-commands.ps1 -Configuration Release -Platform x64
 
 .NOTES
     Windows PowerShell 5.1 compatible.  Does not modify any .vcxproj/.sln/source file.
@@ -53,7 +53,7 @@ $ErrorActionPreference = 'Stop'
 # ---------------------------------------------------------------------------
 
 $ScriptDir  = Split-Path -Parent $MyInvocation.MyCommand.Definition
-$RepoRoot   = Split-Path -Parent $ScriptDir
+$RepoRoot   = Split-Path -Parent (Split-Path -Parent $ScriptDir)   # tools\emacs -> repo root
 $TargetsFile = Join-Path $ScriptDir 'DumpCompileInfo.targets'
 
 if (-not (Test-Path $TargetsFile)) {

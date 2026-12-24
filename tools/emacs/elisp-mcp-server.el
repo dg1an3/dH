@@ -5,11 +5,11 @@
 ;; An MCP (Model Context Protocol) server, written in Emacs Lisp and run as a
 ;; batch Emacs process:
 ;;
-;;   emacs --batch -Q -l emacs/elisp-mcp-server.el
+;;   emacs --batch -Q -l tools/emacs/elisp-mcp-server.el
 ;;
 ;; It speaks newline-delimited JSON-RPC 2.0 on stdin/stdout, and forwards every
 ;; request to your *live* Emacs session via `emacsclient', where
-;; emacs/elisp-mcp-bridge.el does the actual work.
+;; tools/emacs/elisp-mcp-bridge.el does the actual work.
 ;;
 ;;   MCP client (Claude Code)
 ;;        | JSON-RPC over stdio

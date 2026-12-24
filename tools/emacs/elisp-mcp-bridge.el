@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; This file is loaded into the *live* Emacs session -- the one you are editing
-;; in.  The MCP server (emacs/elisp-mcp-server.el, running as a separate
+;; in.  The MCP server (tools/emacs/elisp-mcp-server.el, running as a separate
 ;; `emacs --batch' process) talks to it through `emacsclient --eval'.
 ;;
 ;; The split matters: the batch process owns the JSON-RPC conversation and

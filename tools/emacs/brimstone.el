@@ -17,7 +17,7 @@
 ;;   M-x brimstone-clean          clean
 ;;   M-x brimstone-cdb            start cdb under gud
 ;;
-;; See emacs/README.md for keybindings.
+;; Stepping keybindings are the `gud-def' forms in `brimstone-cdb'.
 
 ;;; Code:
 
@@ -343,7 +343,7 @@ any .vcxproj."
     (compile (string-join
               (list "powershell" "-NoProfile" "-ExecutionPolicy" "Bypass"
                     "-File" (shell-quote-argument
-                             (expand-file-name "emacs/gen-compile-commands.ps1"
+                             (expand-file-name "tools/emacs/gen-compile-commands.ps1"
                                                default-directory))
                     "-Configuration" brimstone-configuration
                     "-Platform" brimstone-platform)
