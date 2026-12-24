@@ -142,7 +142,7 @@ usable end-to-end from Python, the follow-on work is:
 4. Wire the optimizer callback (`OptimizerCallback`) through to a Python
    `Callable` for live monitoring.
 
-See `../CYTHON_WRAPPER_DESIGN.md` for the full intended API (the class shapes
+See `../docs/CYTHON_WRAPPER_DESIGN.md` for the full intended API (the class shapes
 there apply regardless of pybind11 vs Cython).
 
 ---

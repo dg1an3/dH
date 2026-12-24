@@ -4,7 +4,7 @@ Date: 2026-09-04
 
 Three goals, in dependency order. Each section states what the code does
 today, what the goal requires, and what is unresolved. Companion documents:
-`HIERARCHICAL_BAYES_DESIGN.md` (course prior), `DATASETS.md` (multi-phase
+`docs/HIERARCHICAL_BAYES_DESIGN.md` (course prior), `DATASETS.md` (multi-phase
 data requirements), `docs/amortized_optimization_and_sigma_estimation.md`
 (learned initialization and sigma prediction), and
 `notes/entropy_weight_sweep.md` (the current free-energy objective).
@@ -187,7 +187,7 @@ CMake build produces an identical exe.
 
 - Whether to keep the `Brimstone_original` / `Graph_original` /
   `VecMat_original` copies anywhere. Recommendation: delete; git history
-  has them and `DEVELOPMENT_TIMELINE.md` records their role.
+  has them and `docs/DEVELOPMENT_TIMELINE.md` records their role.
 - IPP replacement. The IPP calls are a small surface (`SphereConvolve`,
   resampling); an ITK or plain-loop fallback would remove the last
   non-vcpkg dependency and unlock a Linux `RtModel` for containers.
@@ -263,7 +263,7 @@ CMake build produces an identical exe.
   beam code: `ray_trace_set_up`, `mydiv_fluence_calc` (TERMA),
   `mynew_sphere_convolve` (spherical superposition/convolution),
   `energy_lookup` / `interp_energy` (kernel), `myformat_write` (output).
-  `DEVELOPMENT_TIMELINE.md` records that `DivFluence/OrigDivFluence.cpp`,
+  `docs/DEVELOPMENT_TIMELINE.md` records that `DivFluence/OrigDivFluence.cpp`,
   `BeamDoseCalc`, and `SphereConvolve` are translations of it, so it is the
   reference implementation for the C++ dose path.
 - A container build already exists: `PenBeam_indens/Dockerfile` (gcc:11 +
@@ -328,7 +328,7 @@ existing designs are waiting for:
 
 - The amortized optimization work (learned initialization, learned sigma
   schedule) needs collected runs.
-- The course prior in `HIERARCHICAL_BAYES_DESIGN.md` pools phases through a
+- The course prior in `docs/HIERARCHICAL_BAYES_DESIGN.md` pools phases through a
   latent; a population of plans is what a Population -> Patient -> Phase
   hierarchy (open question 2 in that document) would learn from.
 
@@ -409,7 +409,7 @@ reference is possible later if the coupling changes.
    converged objective, final beamlet weights, DVHs, and dose. Reuse the
    existing objective-file mechanism; add a weights/DVH dump next to it.
    Headless operation (no GUI) is preferable; the Cython wrapper in
-   `CYTHON_WRAPPER_DESIGN.md` / `python/pybrimstone` is the route.
+   `docs/CYTHON_WRAPPER_DESIGN.md` / `python/pybrimstone` is the route.
 2. Library format: one directory per case with plan XML (`PlanXmlFile`),
    weights, DVH curves, and the run's environment settings, so runs are
    reproducible. Note the observed run-to-run drift in the converged
@@ -431,7 +431,7 @@ reference is possible later if the coupling changes.
   and the adaptive variance approximates a posterior.
 - The sigma calibration experiment (`python/experiments/sigma_calibration.py`)
   showed `m_vAdaptVariance` is an optimizer trace, not a calibrated
-  posterior. `HIERARCHICAL_BAYES_DESIGN.md` recommends an external estimator
+  posterior. `docs/HIERARCHICAL_BAYES_DESIGN.md` recommends an external estimator
   (Hutchinson Fisher diagonal) as the first cut.
 
 ### What active inference adds

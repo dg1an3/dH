@@ -99,5 +99,5 @@ surfaces `x` per iteration through its existing `callback` argument
 - `python/pybrimstone/phase_optimizer.py` — current inner callable.
 - `python/pybrimstone/objective_terms.py` — `BeamletObjectiveTerm` base class.
 - `python/pybrimstone/prescription.py` — composite objective, sigmoid bridge.
-- `HIERARCHICAL_BAYES_DESIGN.md` — full design doc.
-- `HIERARCHICAL_BAYES_FOLLOWUPS.md` — known issues / open questions.
+- `docs/HIERARCHICAL_BAYES_DESIGN.md` — full design doc.
+- `docs/HIERARCHICAL_BAYES_FOLLOWUPS.md` — known issues / open questions.
