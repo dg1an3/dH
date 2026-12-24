@@ -27,6 +27,9 @@
 ;;      relays.  That keeps the trust boundary in one place -- the bridge --
 ;;      rather than smeared across both processes.
 
+;; Tools that run code (elisp_eval, elisp_trace, elisp_load, elisp_macroexpand)
+;; are refused unless the live session sets `elisp-mcp-eval-enabled' to t.
+
 ;;; Code:
 
 (require 'json)

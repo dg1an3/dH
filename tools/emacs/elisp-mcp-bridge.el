@@ -39,10 +39,15 @@ large buffer cannot flood the model's context."
   :type 'integer
   :group 'elisp-mcp)
 
-(defcustom elisp-mcp-eval-enabled t
-  "When nil, refuse `eval' and `trace' operations.
-Introspection (source, describe, macroexpand, apropos) still works.  Set to nil
-for a session where you want the model reading but not running code."
+(defcustom elisp-mcp-eval-enabled nil
+  "When non-nil, let the MCP client run code in this Emacs.
+This gates `eval', `trace', `load' and `macroexpand'.  Macro expansion counts
+as running code: expanding (eval-when-compile FORM) evaluates FORM.
+
+Off by default, leaving only introspection (source, describe, disassemble,
+apropos, session).  To opt in, put this in your init file:
+
+  (setq elisp-mcp-eval-enabled t)"
   :type 'boolean
   :group 'elisp-mcp)
 
@@ -57,6 +62,11 @@ for a session where you want the model reading but not running code."
 
 ;;; ---------------------------------------------------------------------------
 ;;; Helpers
+
+(defun elisp-mcp--require-eval ()
+  "Signal an error unless the user has opted in to running code."
+  (unless elisp-mcp-eval-enabled
+    (error "Running code is disabled; the user can opt in with (setq elisp-mcp-eval-enabled t)")))
 
 (defun elisp-mcp--truncate (s)
   "Truncate S to `elisp-mcp-max-output', noting how much was dropped."
@@ -114,8 +124,7 @@ for a session where you want the model reading but not running code."
 
 (defun elisp-mcp-op-eval (params)
   "Evaluate the form in PARAMS, capturing value, printed output and errors."
-  (unless elisp-mcp-eval-enabled
-    (error "Evaluation is disabled (elisp-mcp-eval-enabled is nil)"))
+  (elisp-mcp--require-eval)
   (let* ((code (cdr (assq 'form params)))
          (form (elisp-mcp--read-form code))
          (out (generate-new-buffer " *elisp-mcp-out*"))
@@ -217,8 +226,10 @@ for a session where you want the model reading but not running code."
 
 (defun elisp-mcp-op-macroexpand (params)
   "Macro-expand the form in PARAMS, one step or fully."
+  (elisp-mcp--require-eval)
   (let* ((code (cdr (assq 'form params)))
-         (all (cdr (assq 'all params)))
+         ;; JSON false decodes to `:false', which is non-nil.
+         (all (eq t (cdr (assq 'all params))))
          (form (elisp-mcp--read-form code)))
     (list (cons 'form code)
           (cons 'mode (if all "macroexpand-all" "macroexpand-1"))
@@ -246,8 +257,7 @@ for a session where you want the model reading but not running code."
 (defun elisp-mcp-op-trace (params)
   "Trace functions while evaluating a form -- see what actually runs.
 PARAMS has `symbols' (a vector or list of names) and `form'."
-  (unless elisp-mcp-eval-enabled
-    (error "Evaluation is disabled (elisp-mcp-eval-enabled is nil)"))
+  (elisp-mcp--require-eval)
   (let* ((names (append (cdr (assq 'symbols params)) nil))
          (syms (mapcar #'elisp-mcp--sym names))
          (code (cdr (assq 'form params)))
@@ -345,8 +355,7 @@ PARAMS has `symbols' (a vector or list of names) and `form'."
 
 (defun elisp-mcp-op-load (params)
   "Load the file named in PARAMS into the live session."
-  (unless elisp-mcp-eval-enabled
-    (error "Evaluation is disabled (elisp-mcp-eval-enabled is nil)"))
+  (elisp-mcp--require-eval)
   (let ((file (cdr (assq 'file params))))
     (load (expand-file-name file) nil t)
     (list (cons 'loaded (expand-file-name file))
