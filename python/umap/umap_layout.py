@@ -65,8 +65,9 @@ def center_scale(Y):
 
 
 def knn_overlap(X_hi, Y, k):
-    nn_hi = NearestNeighbors(n_neighbors=k + 1).fit(X_hi).kneighbors(return_distance=False)[:, 1:]
-    nn_lo = NearestNeighbors(n_neighbors=k + 1).fit(Y).kneighbors(return_distance=False)[:, 1:]
+    # kneighbors() with no query matrix already excludes each point itself
+    nn_hi = NearestNeighbors(n_neighbors=k).fit(X_hi).kneighbors(return_distance=False)
+    nn_lo = NearestNeighbors(n_neighbors=k).fit(Y).kneighbors(return_distance=False)
     return float(np.mean([len(set(a) & set(b)) / k for a, b in zip(nn_hi, nn_lo)]))
 
 

@@ -43,10 +43,10 @@ SEED = 42
 def continuity(X_hi, X_lo, k):
     """Mirror of trustworthiness: penalizes high-dim neighbors torn apart in low-dim."""
     n = X_hi.shape[0]
-    ind_hi = NearestNeighbors(n_neighbors=k + 1).fit(X_hi).kneighbors(return_distance=False)[:, 1:]
+    ind_hi = NearestNeighbors(n_neighbors=k).fit(X_hi).kneighbors(return_distance=False)
     D_lo = squareform(pdist(X_lo))
     rank_lo = D_lo.argsort(axis=1).argsort(axis=1)
-    ind_lo = NearestNeighbors(n_neighbors=k + 1).fit(X_lo).kneighbors(return_distance=False)[:, 1:]
+    ind_lo = NearestNeighbors(n_neighbors=k).fit(X_lo).kneighbors(return_distance=False)
     lo_sets = [set(row) for row in ind_lo]
     total = 0.0
     for i in range(n):
@@ -58,8 +58,9 @@ def continuity(X_hi, X_lo, k):
 
 
 def knn_overlap(X_hi, X_lo, k):
-    nn_hi = NearestNeighbors(n_neighbors=k + 1).fit(X_hi).kneighbors(return_distance=False)[:, 1:]
-    nn_lo = NearestNeighbors(n_neighbors=k + 1).fit(X_lo).kneighbors(return_distance=False)[:, 1:]
+    # kneighbors() with no query matrix already excludes each point itself
+    nn_hi = NearestNeighbors(n_neighbors=k).fit(X_hi).kneighbors(return_distance=False)
+    nn_lo = NearestNeighbors(n_neighbors=k).fit(X_lo).kneighbors(return_distance=False)
     return float(np.mean([len(set(a) & set(b)) / k for a, b in zip(nn_hi, nn_lo)]))
 
 
