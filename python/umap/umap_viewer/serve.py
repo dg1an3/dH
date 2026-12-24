@@ -1,4 +1,4 @@
-"""Tiny no-cache static server for the inventory UMAP viewer.
+"""Tiny no-cache static server for the inventory UMAP viewer (localhost only).
 
 Usage:  python serve.py [port]      # default 8778
 Then open http://localhost:8778/ in a browser.
@@ -30,6 +30,6 @@ class Server(socketserver.TCPServer):
 
 
 if __name__ == "__main__":
-    with Server(("0.0.0.0", PORT), NoCacheHandler) as httpd:
+    with Server(("127.0.0.1", PORT), NoCacheHandler) as httpd:
         print(f"serving inventory UMAP viewer on http://localhost:{PORT}/")
         httpd.serve_forever()
