@@ -213,48 +213,42 @@ Disable to avoid all network access during debugging."
   "Regexp matching cdb's alternate `file(line)' source annotation.")
 
 (defvar brimstone-cdb--partial ""
-  "Buffered tail of cdb output that may contain a split source annotation.")
+  "Unterminated last line of cdb output, kept for matching only.
+It has already been displayed; it is retained so that a source annotation
+split across two process chunks is still recognised.")
 
 (defun brimstone-cdb--scan-position (string)
-  "Scan STRING for a cdb source annotation and update `gud-last-frame'.
-Returns nothing useful; called for effect."
-  (let ((start 0))
+  "Scan STRING for cdb source annotations and update `gud-last-frame'.
+Return the index just past the last match, or 0 if there was none."
+  (let ((end 0))
     ;; Use the *last* match in the chunk: when cdb prints a stack or several
     ;; steps at once, the final annotation is the current position.
-    (while (string-match brimstone-cdb-position-regexp string start)
-      (setq gud-last-frame
-            (cons (match-string 1 string)
-                  (string-to-number (match-string 2 string))))
-      (setq start (match-end 0)))
-    (when (zerop start)
-      (setq start 0)
-      (while (string-match brimstone-cdb-position-regexp-alt string start)
-        (setq gud-last-frame
-              (cons (match-string 1 string)
-                    (string-to-number (match-string 2 string))))
-        (setq start (match-end 0))))))
+    (dolist (regexp (list brimstone-cdb-position-regexp
+                          brimstone-cdb-position-regexp-alt))
+      ;; The alternate form is only a fallback.
+      (when (zerop end)
+        (while (string-match regexp string end)
+          (setq gud-last-frame
+                (cons (match-string 1 string)
+                      (string-to-number (match-string 2 string)))
+                end (match-end 0)))))
+    end))
 
 (defun brimstone-cdb-marker-filter (string)
   "Process cdb output STRING for gud, returning the text to display.
 cdb output is passed through unmodified; the annotations it contains are
 genuinely useful to read, so unlike gdb's marker filter this one does not
 strip what it matches."
-  ;; Hold back a trailing partial line so a source annotation split across two
-  ;; process chunks is still matched.
   (let* ((text (concat brimstone-cdb--partial string))
-         (nl (string-match-p "\n[^\n]*\\'" text)))
-    (if nl
-        (setq brimstone-cdb--partial (substring text (1+ nl))
-              text (substring text 0 (1+ nl)))
-      ;; No newline at all -- keep buffering unless it is getting silly.
-      (if (> (length text) 4096)
-          (setq brimstone-cdb--partial "")
-        (setq brimstone-cdb--partial text
-              text "")))
-    (brimstone-cdb--scan-position (concat text brimstone-cdb--partial))
-    ;; Return everything, including the held-back tail, so the prompt appears.
-    (prog1 (concat text brimstone-cdb--partial)
-      (setq brimstone-cdb--partial ""))))
+         (matched (brimstone-cdb--scan-position text))
+         (nl (string-match-p "\n[^\n]*\\'" text))
+         ;; Keep the last line, minus anything already matched, so a stale
+         ;; annotation is not reported again with the next chunk.
+         (tail (substring text (max matched (if nl (1+ nl) 0)))))
+    ;; Do not let a newline-free flood accumulate.
+    (setq brimstone-cdb--partial (if (> (length tail) 4096) "" tail)))
+  ;; Show everything immediately, including a prompt with no newline.
+  string)
 
 (defun brimstone--output-dir ()
   "Return the directory holding build output for the current configuration."
