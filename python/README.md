@@ -93,7 +93,7 @@ pybrimstone/
 
 **Current Phase: Phase 1 - Core Data Structures**
 
-See `CYTHON_WRAPPER_DESIGN.md` for detailed roadmap.
+See `../docs/CYTHON_WRAPPER_DESIGN.md` for detailed roadmap.
 
 ### Phase 1: Core Data Structures ✓
 - Basic wrapping of Plan, Beam, Series, Structure
@@ -167,7 +167,7 @@ plan.update_histograms()
 This is a work in progress. Contributions welcome!
 
 See the design document for implementation details:
-- `/pheonixrt/CYTHON_WRAPPER_DESIGN.md`
+- `../docs/CYTHON_WRAPPER_DESIGN.md`
 
 ## License
 

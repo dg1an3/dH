@@ -260,7 +260,7 @@ With the Brimstone application running again, the next direction is **bringing i
 
 ### Lineage: from CRUTPr (2003) to ALGT (2026)
 
-The original Siemens COHERENCE Dosimetrist Workspace 2.0 (2003) was verified using a Prolog-based procedure called **CRUTPr** — *executable requirements* expressed as predicates over inputs and outputs, run in SWI-Prolog. Derek's recollection of that work is preserved in [docs/wiki/VerificationExpertSystem.md](docs/wiki/VerificationExpertSystem.md): rather than re-implementing each algorithm in MATLAB to compare against, you describe declaratively *what relationships must hold* between inputs and outputs, and check those.
+The original Siemens COHERENCE Dosimetrist Workspace 2.0 (2003) was verified using a Prolog-based procedure called **CRUTPr** — *executable requirements* expressed as predicates over inputs and outputs, run in SWI-Prolog. Derek's recollection of that work is preserved in [docs/wiki/VerificationExpertSystem.md](wiki/VerificationExpertSystem.md): rather than re-implementing each algorithm in MATLAB to compare against, you describe declaratively *what relationships must hold* between inputs and outputs, and check those.
 
 That pattern was extended at `d:/MUSIQ/ALGT/` (the *Algorithm Logic verification, Clarion simulator, MUZAQ demonstrator* platform) into three coordinated threads sharing a SWI-Prolog + Logtalk foundation:
 
@@ -294,14 +294,14 @@ The ALGT tradition models numerical kernels not as state machines but as **pure 
 
 | Kernel | Source | Invariants worth encoding |
 |---|---|---|
-| `Histogram::ConvGauss` / `HistogramGradient::Conv_dGauss` | [RtModel/Histogram.cpp](RtModel/Histogram.cpp), [RtModel/HistogramGradient.cpp](RtModel/HistogramGradient.cpp) | Output dim = `N+K−1`; sum-preservation `Σ out = Σ in × Σ k`; delta-input recovers kernel; symmetry; linearity |
-| `KLDivTerm::Eval` | [RtModel/KLDivTerm.cpp](RtModel/KLDivTerm.cpp) | KL ≥ 0 (Gibbs); KL = 0 iff target = calculated; gradient-of-KL agrees with finite-difference at random probes |
-| `DynamicCovarianceOptimizer` (CG) | [RtModel/ConjGradOptimizer.cpp](RtModel/ConjGradOptimizer.cpp) | Sufficient-decrease per iteration; conjugacy of search directions in the quadratic limit; covariance Σ positive-definite |
-| `SphereConvolve` | [RtModel/SphereConvolve.cpp](RtModel/SphereConvolve.cpp) | Energy conservation under convolution; spherical-kernel rotational invariance modulo sampling |
-| `BeamDoseCalc::TraceRayTerma` | [RtModel/BeamDoseCalc.cpp](RtModel/BeamDoseCalc.cpp) | TERMA ≥ 0; attenuation monotone in path-length; voxel traversal exhaustive (no skipped voxels along the ray) |
-| `PlanPyramid` (down/upsample) | [RtModel/PlanPyramid.cpp](RtModel/PlanPyramid.cpp) | Information-preserving Galerkin condition for the inverse-filter step; weight transfer between levels approximately commutes with the cost function |
+| `Histogram::ConvGauss` / `HistogramGradient::Conv_dGauss` | [RtModel/Histogram.cpp](../RtModel/Histogram.cpp), [RtModel/HistogramGradient.cpp](../RtModel/HistogramGradient.cpp) | Output dim = `N+K−1`; sum-preservation `Σ out = Σ in × Σ k`; delta-input recovers kernel; symmetry; linearity |
+| `KLDivTerm::Eval` | [RtModel/KLDivTerm.cpp](../RtModel/KLDivTerm.cpp) | KL ≥ 0 (Gibbs); KL = 0 iff target = calculated; gradient-of-KL agrees with finite-difference at random probes |
+| `DynamicCovarianceOptimizer` (CG) | [RtModel/ConjGradOptimizer.cpp](../RtModel/ConjGradOptimizer.cpp) | Sufficient-decrease per iteration; conjugacy of search directions in the quadratic limit; covariance Σ positive-definite |
+| `SphereConvolve` | [RtModel/SphereConvolve.cpp](../RtModel/SphereConvolve.cpp) | Energy conservation under convolution; spherical-kernel rotational invariance modulo sampling |
+| `BeamDoseCalc::TraceRayTerma` | [RtModel/BeamDoseCalc.cpp](../RtModel/BeamDoseCalc.cpp) | TERMA ≥ 0; attenuation monotone in path-length; voxel traversal exhaustive (no skipped voxels along the ray) |
+| `PlanPyramid` (down/upsample) | [RtModel/PlanPyramid.cpp](../RtModel/PlanPyramid.cpp) | Information-preserving Galerkin condition for the inverse-filter step; weight transfer between levels approximately commutes with the cost function |
 
-The Build Resurrection smoke test ([RtModelSmokeTest/smoke_test.cpp](RtModelSmokeTest/smoke_test.cpp)) is in fact a *baby CRUTPr* for the convolution kernel — it encodes four of the invariants in the first row of the table above, just in C++ rather than Prolog. Promoting it to Prolog predicates over a tolerance-based equality assertion (the ALGT pattern) would generalize the approach to the rest of the kernels and let the same predicates run against either the C++ implementation or the [python/](python/) ITK port.
+The Build Resurrection smoke test ([RtModelSmokeTest/smoke_test.cpp](../RtModelSmokeTest/smoke_test.cpp)) is in fact a *baby CRUTPr* for the convolution kernel — it encodes four of the invariants in the first row of the table above, just in C++ rather than Prolog. Promoting it to Prolog predicates over a tolerance-based equality assertion (the ALGT pattern) would generalize the approach to the rest of the kernels and let the same predicates run against either the C++ implementation or the [python/](../python/) ITK port.
 
 ### Direction C: Historical LTSs for the visualization lineage
 
@@ -341,7 +341,7 @@ The same modeling technique applied to *current* Brimstone (Direction A) is equa
 
 **PenBeamEdit (~2004, beamlet-editing testbed — the bridge between VSim visualization and production dose):**
 
-PenBeamEdit is the architecturally pivotal intermediate point in the lineage. Its [TransitionPlan.txt](PenBeamEdit/TransitionPlan.txt) reads as a literal migration diary — `CImage → CVolume`, `CDib from GUI_BASE`, extending `CPlan` to carry beam doses + beam weights + total dose, an `OpenGLRenderer` for slice rendering with LUT-blending of two images, and a DVH graph view. Modeling it as an LTS captures the *moment* the visualization stack and the dose model first interleaved on a shared event surface.
+PenBeamEdit is the architecturally pivotal intermediate point in the lineage. Its [TransitionPlan.txt](../PenBeamEdit/TransitionPlan.txt) reads as a literal migration diary — `CImage → CVolume`, `CDib from GUI_BASE`, extending `CPlan` to carry beam doses + beam weights + total dose, an `OpenGLRenderer` for slice rendering with LUT-blending of two images, and a DVH graph view. Modeling it as an LTS captures the *moment* the visualization stack and the dose model first interleaved on a shared event surface.
 
 | Entity | DCG / Prolog module | Key labeled transitions |
 |---|---|---|
