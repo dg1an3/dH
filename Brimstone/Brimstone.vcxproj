@@ -385,9 +385,10 @@ xcopy /y /i /e "$(ProjectDir)webassets" "$(OutDir)webassets\"</Command>
       <RandomizedBaseAddress>true</RandomizedBaseAddress>
     </Link>
     <PostBuildEvent>
-      <Message>copy the kernel data and vcpkg runtime DLLs</Message>
+      <Message>copy the kernel data, vcpkg runtime DLLs, and web assets</Message>
       <Command>copy *kernel.dat $(OutDir)
-copy C:\vcpkg\installed\arm64-windows\debug\bin\*.dll $(OutDir)</Command>
+copy C:\vcpkg\installed\arm64-windows\debug\bin\*.dll $(OutDir)
+xcopy /y /i /e "$(ProjectDir)webassets" "$(OutDir)webassets\"</Command>
     </PostBuildEvent>
     <Manifest>
       <EnableDpiAwareness>false</EnableDpiAwareness>
@@ -434,9 +435,10 @@ copy C:\vcpkg\installed\arm64-windows\debug\bin\*.dll $(OutDir)</Command>
       <RandomizedBaseAddress>true</RandomizedBaseAddress>
     </Link>
     <PostBuildEvent>
-      <Message>copy the kernel data and vcpkg runtime DLLs</Message>
+      <Message>copy the kernel data, vcpkg runtime DLLs, and web assets</Message>
       <Command>copy *kernel.dat $(OutDir)
-copy C:\vcpkg\installed\arm64-windows\bin\*.dll $(OutDir)</Command>
+copy C:\vcpkg\installed\arm64-windows\bin\*.dll $(OutDir)
+xcopy /y /i /e "$(ProjectDir)webassets" "$(OutDir)webassets\"</Command>
     </PostBuildEvent>
     <Manifest>
       <EnableDpiAwareness>false</EnableDpiAwareness>
