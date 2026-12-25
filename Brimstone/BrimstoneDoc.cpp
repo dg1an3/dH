@@ -2,6 +2,9 @@
 // $Id: BrimstoneDoc.cpp 650 2009-11-05 22:24:55Z dglane001 $
 #include "stdafx.h"
 
+#include <fstream>
+#include <stdexcept>
+
 #include "Brimstone.h"
 
 #include "BrimstoneDoc.h"
@@ -9,6 +12,7 @@
 #ifdef USE_RTOPT
 #include <Prescription.h>
 #endif
+#include <PlanFile.h>
 
 #include <BeamDoseCalc.h>
 
@@ -38,6 +42,7 @@ END_MESSAGE_MAP()
 
 /////////////////////////////////////////////////////////////////////////////
 CBrimstoneDoc::CBrimstoneDoc()
+	: m_bOptimizerRunning(false)
 {
 	// ensure delete of document on close
 	m_bAutoDelete = TRUE;
@@ -51,6 +56,11 @@ CBrimstoneDoc::~CBrimstoneDoc()
 /////////////////////////////////////////////////////////////////////////////
 void CBrimstoneDoc::DeleteContents() 
 {
+#ifdef USE_RTOPT
+	// the optimizer refers to the plan, so has to go first
+	m_pOptimizer.reset();
+#endif
+
 	// create series * plan
 	m_pSeries = dH::Series::New();
 	m_pPlan = dH::Plan::New();
@@ -61,95 +71,6 @@ void CBrimstoneDoc::DeleteContents()
 #endif
 
 	CDocument::DeleteContents();
-}
-
-/////////////////////////////////////////////////////////////////////////////
-// CBrimstoneDoc serialization
-
-/////////////////////////////////////////////////////////////////////////////
-void CBrimstoneDoc::Serialize(CArchive& ar)
-{
-	CObArray arrWorkspace;
-	if (ar.IsStoring())
-	{
-#ifdef USE_MFC_SERIALIZATION
-		arrWorkspace.Add(m_pSeries.get());
-		arrWorkspace.Add(m_pPlan.get());
-#endif
-	}
-
-	arrWorkspace.Serialize(ar);
-
-	if (ar.IsLoading())
-	{
-#ifdef USE_MFC_SERIALIZATION
-		m_pSeries.reset();
-		m_pPlan.reset();
-		for (int nAt = 0; nAt < arrWorkspace.GetSize(); nAt++)
-		{
-			if (arrWorkspace[nAt]->IsKindOf(RUNTIME_CLASS(CSeries)))
-			{
-				m_pSeries.reset((CSeries *) arrWorkspace[nAt]);
-			}
-			else if (arrWorkspace[nAt]->IsKindOf(RUNTIME_CLASS(CPlan)))
-			{
-				m_pPlan.reset((CPlan *) arrWorkspace[nAt]);
-			}
-		}
-
-		// link plan to series
-		m_pPlan->SetSeries(m_pSeries.get());
-
-		// test if the beamlets were saved from the single-plane version
-		VolumeReal::Pointer pTestBeamlet = m_pPlan->GetBeamAt(0)->GetBeamlet(0);
-		if (pTestBeamlet->GetBufferedRegion().GetSize()[2] == 1)
-		{
-			// fix beam isocenters
-			VolumeReal *pDose = m_pPlan->GetDoseMatrix();
-			for (int nAt = 0; nAt < m_pPlan->GetBeamCount(); nAt++)
-			{
-				CBeam *pBeam = m_pPlan->GetBeamAt(nAt);
-
-				// this is just used to set the z-coordinate of the iso
-				itk::Vector<REAL> vIso;
-				vIso[0] = pDose->GetOrigin()[0];
-				vIso[1] = pDose->GetOrigin()[1];
-				vIso[2] = pDose->GetOrigin()[2];
-				pBeam->SetIsocenter(vIso);
-
-				// now replicate the beamlet slices
-				int nBeamletCount = pBeam->GetBeamletCount() / 2;
-				for (int nAtShift = -nBeamletCount; nAtShift <= nBeamletCount; nAtShift++)
-				{
-					VolumeReal::Pointer pBeamlet = pBeam->GetBeamlet(nAtShift);
-					VolumeReal::Pointer pNewBeamlet = VolumeReal::New();
-					ConformTo<VOXEL_REAL, 3>(pBeamlet, pNewBeamlet);
-
-					Size<3> sz = pNewBeamlet->GetBufferedRegion().GetSize();
-					sz[2] = pDose->GetBufferedRegion().GetSize()[2];
-					pNewBeamlet->SetRegions(sz);
-					pNewBeamlet->Allocate();
-
-					VOXEL_REAL *pSrc = pBeamlet->GetBufferPointer();
-					int nCount = sz[0] * sz[1];
-					for (int nZ = 0; nZ < sz[2]; nZ++)
-					{
-						VOXEL_REAL *pDst = &pNewBeamlet->GetBufferPointer()[nZ * nCount];
-						CopyValues<VOXEL_REAL>(pDst, pSrc, nCount);
-					}
-
-					// now copy the re-formatted beamlet to the original beamlet
-					CopyImage<VOXEL_REAL, 3>(pNewBeamlet, pBeamlet);
-				}
-			}
-		}
-
-#ifdef USE_RTOPT
-		// create an empty prescription, if none available
-		m_pOptimizer.reset(new dH::PlanOptimizer(m_pPlan.get()));
-#endif
-#endif
-	}
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -168,11 +89,94 @@ void CBrimstoneDoc::Dump(CDumpContext& dc) const
 #endif //_DEBUG
 
 /////////////////////////////////////////////////////////////////////////////
+bool CBrimstoneDoc::CheckOptimizerStopped()
+	// the optimizer thread uses the plan, so it can't be saved or replaced meanwhile
+{
+	if (m_bOptimizerRunning)
+		AfxMessageBox(_T("Please stop the optimizer first."));
+	return !m_bOptimizerRunning;
+}
+
+/////////////////////////////////////////////////////////////////////////////
 BOOL CBrimstoneDoc::OnOpenDocument(LPCTSTR lpszPathName) 
 {
-	if (!CDocument::OnOpenDocument(lpszPathName))
+	if (!CheckOptimizerStopped())
 		return FALSE;
 
+	// read in to separate objects, so that the current plan is left alone (as is
+	//	the document's modified flag, which MFC checks for) if there's a problem
+	CWaitCursor wait;
+	dH::LoadedPlan loaded;
+	try
+	{
+		std::ifstream is(lpszPathName, std::ios::in | std::ios::binary);
+		if (!is)
+			throw std::runtime_error("The file could not be opened.");
+		dH::LoadPlan(is, loaded);
+
+		// form the dose now, rather than on first display
+		if (loaded.m_pPlan->GetBeamCount() > 0)
+			loaded.m_pPlan->GetDoseMatrix();
+	}
+	catch (const std::exception& e)
+	{
+		AfxMessageBox(CString(_T("Unable to open the plan.\n\n")) + CString(e.what()));
+		return FALSE;
+	}
+	catch (CException *pEx)
+	{
+		// MFC's operator new throws one of these when out of memory
+		pEx->ReportError();
+		pEx->Delete();
+		return FALSE;
+	}
+
+	DeleteContents();
+	m_pOptimizer = std::move(loaded.m_pOptimizer);
+	m_pPlan = loaded.m_pPlan;
+	m_pSeries = loaded.m_pSeries;
+
+	SetModifiedFlag(FALSE);
+	return TRUE;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+BOOL CBrimstoneDoc::OnSaveDocument(LPCTSTR lpszPathName)
+{
+	if (!CheckOptimizerStopped())
+		return FALSE;
+
+	// write to a temporary file first, so that a failure part-way through can't
+	//	destroy the previously-saved plan
+	CWaitCursor wait;
+	const CString strTempName = CString(lpszPathName) + _T(".tmp");
+	CString strError;
+	try
+	{
+		std::ofstream os((LPCTSTR) strTempName,
+			std::ios::out | std::ios::binary | std::ios::trunc);
+		if (!os)
+			throw std::runtime_error("The file could not be created.");
+		dH::SavePlan(os, m_pPlan, m_pOptimizer->GetPrescription(0));
+		os.close();
+		if (!os)
+			throw std::runtime_error("The plan could not be written. The disk may be full.");
+		if (!::MoveFileEx(strTempName, lpszPathName, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+			throw std::runtime_error("The existing file could not be replaced.");
+	}
+	catch (const std::exception& e)
+	{
+		strError = e.what();
+	}
+
+	if (!strError.IsEmpty())
+	{
+		::DeleteFile(strTempName);
+		AfxMessageBox(_T("Unable to save the plan.\n\n") + strError);
+		return FALSE;
+	}
+
+	SetModifiedFlag(FALSE);
 	return TRUE;
 }
 
@@ -222,6 +226,7 @@ void CBrimstoneDoc::OnGenbeamlets()
 		pBeam->SetIntensityMap(vWeights);
 	}
 	m_pPlan->GetDoseMatrix();
+	SetModifiedFlag(TRUE);
 
 	// this is used to prime CBrimstoneView's optimizer thread
 	SendInitialUpdate();

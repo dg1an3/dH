@@ -97,10 +97,17 @@ void
 	// these need to be generated first, before the call to AddStructureTerm
 	// GetPyramid()->CalcPencilSubBeamlets();
 
+	itk::SmartPointer<VOITerm> pTerm = pST;
 	for (int nLevel = 0; nLevel < PlanPyramid::MAX_SCALES; nLevel++)
 	{
-		GetPrescription(nLevel)->AddStructureTerm(pST);
-		pST = pST->Clone();
+		if (nLevel > 0)
+		{
+			// Clone returns an object that already has a reference, so give that
+			//	one up now that the smart pointer holds its own
+			pTerm = pTerm->Clone();
+			pTerm->UnRegister();
+		}
+		GetPrescription(nLevel)->AddStructureTerm(pTerm);
 	}
 
 }	// PlanOptimizer::AddStructureTerm

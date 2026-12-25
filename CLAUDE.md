@@ -121,6 +121,7 @@ MFC Single Document Interface (SDI) pattern:
 - Beamlet generation command
 - Multi-threaded optimization launch
 - DVH graph display
+- Plan save / load (`.brim` files, see `RtModel/PlanFile.h`): CT density, contours, beams, beamlets, weights, and prescription
 
 ## Important File Locations
 

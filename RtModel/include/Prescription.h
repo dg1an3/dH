@@ -119,8 +119,9 @@ public:
 	// stores the actual (i.e. accounting for transform slope) variance vector
 	mutable CVectorN<> m_ActualAV;
 
-	// stores the VOITs
-	typedef std::map<Structure *, VOITerm *> VOITMapType;
+	// stores the VOITs. These are smart pointers because the terms are shared with
+	//	the application (e.g. the target curves on the DVH graph)
+	typedef std::map<Structure *, itk::SmartPointer<VOITerm> > VOITMapType;
 	VOITMapType m_mapVOITs;
 
 	// helpers for Eval_TotalEntropy

@@ -67,6 +67,9 @@ public:
 	// add new structure term
 	void AddStructTerm(dH::VOITerm * pVOIT);
 
+	// adds the target curve for a term that is already part of the prescription
+	void AddTargetCurve(dH::KLDivTerm * pKLDT);
+
 	// WebView2 DVH view: push structure list + DVH curves to the page, and
 	//	handle edits (type/interval/weight/color/order) posted back from it
 	void SendStructuresToDvh();

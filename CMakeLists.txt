@@ -24,6 +24,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(DH_BUILD_BRIMSTONE "Build the Brimstone MFC GUI (needs MSVC + MFC)" ON)
 option(DH_USE_IPP "Use Intel IPP (oneAPI) for vector/convolution kernels" ON)
+option(DH_BUILD_TESTS "Build the RtModel tests (run with ctest)" ON)
 option(DH_BUILD_PYTHON "Build the rtmodel_core pybind11 module against the RtModel target" OFF)
 
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
