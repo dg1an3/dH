@@ -31,6 +31,9 @@ public:
 	std::unique_ptr<dH::PlanOptimizer> m_pOptimizer;
 #endif
 
+	// set by the view while its optimizer thread is using the plan
+	bool m_bOptimizerRunning;
+
 // Operations
 public:
 
@@ -38,8 +41,8 @@ public:
 	// ClassWizard generated virtual function overrides
 	//{{AFX_VIRTUAL(CBrimstoneDoc)
 	public:
-	virtual void Serialize(CArchive& ar);
 	virtual BOOL OnOpenDocument(LPCTSTR lpszPathName);
+	virtual BOOL OnSaveDocument(LPCTSTR lpszPathName);
 	virtual void DeleteContents();
 	//}}AFX_VIRTUAL
 
@@ -54,6 +57,8 @@ public:
 #endif
 
 protected:
+	// tells the user to stop the optimizer, and returns false, if it is running
+	bool CheckOptimizerStopped();
 
 // Generated message map functions
 protected:

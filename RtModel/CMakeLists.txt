@@ -13,6 +13,7 @@ set(RTMODEL_SOURCES
     KLDivTerm.cpp
     ObjectiveFunction.cpp
     Plan.cpp
+    PlanFile.cpp
     PlanOptimizer.cpp
     PlanPyramid.cpp
     PlanXmlFile.cpp
@@ -37,6 +38,7 @@ set(RTMODEL_HEADERS
     include/MatrixNxM.h
     include/ObjectiveFunction.h
     include/Plan.h
+    include/PlanFile.h
     include/PlanOptimizer.h
     include/PlanPyramid.h
     include/PlanXmlFile.h
@@ -76,3 +78,11 @@ if(DH_IPP_FOUND)
 endif()
 
 target_precompile_headers(RtModel PRIVATE stdafx.h)
+
+# save / load round trip on a synthetic plan
+if(DH_BUILD_TESTS)
+    add_executable(plan_file_test ${CMAKE_SOURCE_DIR}/RtModelSmokeTest/plan_file_test.cpp)
+    target_include_directories(plan_file_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(plan_file_test PRIVATE RtModel)
+    add_test(NAME plan_file_test COMMAND plan_file_test)
+endif()

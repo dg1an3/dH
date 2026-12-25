@@ -198,6 +198,29 @@ void
 
 /////////////////////////////////////////////////////////////////////////////
 void 
+	CPrescriptionToolbar::ResetStructures()
+	// clears the structure list, which refers directly to the structures
+{
+	// NOTE: has to be first, because clearing the edits triggers their handlers
+	m_cbSSelect.ResetContent();
+
+	m_cbStructType.SetCurSel(-1);
+	m_btnContour.SetCheck(0);
+	m_btnVisible.SetCheck(0);
+	m_btnHistogram.SetCheck(0);
+	m_btnEditInterval.SetCheck(0);
+
+	m_editPrio.SetWindowText(_T(""));
+	m_editWeight.SetWindowText(_T(""));
+	m_editDose1.SetWindowText(_T(""));
+	m_editDose2.SetWindowText(_T(""));
+	m_editDose1.SetReadOnly(1);
+	m_editDose2.SetReadOnly(1);
+
+}	// CPrescriptionToolbar::ResetStructures
+
+/////////////////////////////////////////////////////////////////////////////
+void 
 	CPrescriptionToolbar::OnVisibleCheck() 
 {
 	dH::Structure *pStruct = GetSelectedStruct();
@@ -246,7 +269,11 @@ void
 	}
 
 	// set structure type
-	pStruct->SetType((dH::Structure::StructType) m_cbStructType.GetCurSel());
+	if (pStruct->GetType() != (dH::Structure::StructType) m_cbStructType.GetCurSel())
+	{
+		pStruct->SetType((dH::Structure::StructType) m_cbStructType.GetCurSel());
+		GetDocument()->SetModifiedFlag(TRUE);
+	}
 
 #ifdef USE_RTOPT
 	// update include flags to reflect changed types
@@ -328,7 +355,11 @@ void
 
 	int nPrio = 1;		
 	_stscanf_s(strPrio, _T("%i"), &nPrio);
-	pVOIT->GetVOI()->SetPriority(nPrio);
+	if (pVOIT->GetVOI()->GetPriority() != nPrio)
+	{
+		pVOIT->GetVOI()->SetPriority(nPrio);
+		GetDocument()->SetModifiedFlag(TRUE);
+	}
 #endif
 }	// CPrescriptionToolbar::OnEnChangePrioEdit
 
@@ -373,6 +404,7 @@ void
 		dH::KLDivTerm *pKLDT = static_cast<dH::KLDivTerm *>(pVOIT);
 		pKLDT->SetInterval((REAL) nDose1 / 100.0, 
 			(REAL) nDose2 / 100.0, 1.0, TRUE);
+		GetDocument()->SetModifiedFlag(TRUE);
 		ASSERT((int) floor(pKLDT->GetMinDose() * 100.0 + 0.5) == nDose1);
 		ASSERT((int) floor(pKLDT->GetMaxDose() * 100.0 + 0.5) == nDose2);
 	}
@@ -400,6 +432,9 @@ void CPrescriptionToolbar::OnEnChangeStructweight()
 		double weight = 2.5;
 		_stscanf_s(strWeight.GetBuffer(), _T("%lf"), &weight);
 
+		// (this is also called when a structure is selected, with a rounded weight)
+		if (!IsApproxEqual(pVOIT->GetWeight(), (REAL) weight, (REAL) 0.005))
+			GetDocument()->SetModifiedFlag(TRUE);
 		pVOIT->SetWeight(weight);
 	}
 #endif

@@ -886,6 +886,15 @@ void CPlanarView::OnMButtonUp(UINT nFlags, CPoint point)
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////
+void CPlanarView::SetDocumentModified()
+	// flags the document as needing to be saved, after a contour is changed
+{
+	CView *pView = DYNAMIC_DOWNCAST(CView, GetParent());
+	if (pView != NULL && pView->GetDocument() != NULL)
+		pView->GetDocument()->SetModifiedFlag(TRUE);
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////
 void CPlanarView::OnLButtonDown(UINT nFlags, CPoint point)
 {
 	const Point<REAL>& sliceOrigin = m_volumeResamp[0]->GetOrigin();
@@ -972,6 +981,7 @@ void
 	{
 		const Point<REAL>& origin = m_volumeResamp[0]->GetOrigin();
 		GetSelectedStructure()->AddContour(GetSelectedContour(), origin[2]);
+		SetDocumentModified();
 		SetSelectedContour(nullptr);
 
 		m_bAddContourMode = false;
@@ -1161,6 +1171,7 @@ void
 		auto* pSop = const_cast<itk::SpatialObjectPoint<2>*>(
 			GetSelectedContour()->GetPoint(GetSelectedVertex()));
 		pSop->SetPositionInObjectSpace(vShift);
+		SetDocumentModified();
 
 		// update display
 		RedrawWindow(NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
