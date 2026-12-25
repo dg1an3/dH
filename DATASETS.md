@@ -1,7 +1,7 @@
 # Datasets for Testing the Amortized Course Prior
 
 This document catalogs the data needed to test the **amortized Course prior** —
-the hierarchical-Bayes Course-level pooling (`HIERARCHICAL_BAYES_DESIGN.md`)
+the hierarchical-Bayes Course-level pooling (`docs/HIERARCHICAL_BAYES_DESIGN.md`)
 plus the amortized optimization work
 (`docs/amortized_optimization_and_sigma_estimation.md`) — and where to get it.
 
@@ -32,7 +32,7 @@ Per-case ingredients consumed by the code:
 - **Target DVHs / prescription** per structure.
 
 One non-obvious constraint falls out of the σ-calibration finding
-(`HIERARCHICAL_BAYES_DESIGN.md`, "Re-verifying on TERMA + Kernel Dose"):
+(`docs/HIERARCHICAL_BAYES_DESIGN.md`, "Re-verifying on TERMA + Kernel Dose"):
 bootstrap posterior quality collapses (shape corr 0.96 → 0.28) on **collinear
 single-angle beamlets** and recovers on **multi-angle / spread** geometry.
 Prefer datasets with **multi-angle beams**; SBRT single-arc cases are a known
@@ -46,7 +46,7 @@ stress case, not a good first test.
 `terma_kernel_dose.py` generators produce Gaussian-bump and TERMA phantom
 geometries. This is the right substrate for unit/regression testing the prior
 math, and the **only tier that runs today** (the C++/DICOM wrapper does not
-build on Linux — see `HIERARCHICAL_BAYES_FOLLOWUPS.md` item 3).
+build on Linux — see `docs/HIERARCHICAL_BAYES_FOLLOWUPS.md` item 3).
 
 For the multi-phase *course* dimension, synthesize phases from a single case
 with `synthesize_course` (below).
@@ -68,7 +68,7 @@ natural training cohort for the amortized init/σ networks.
 
 ### Tier 3 — real DICOM clinical cohorts (the clinical-validation gate)
 
-`HIERARCHICAL_BAYES_FOLLOWUPS.md` flags "Calibration on real DICOM plans" as the
+`docs/HIERARCHICAL_BAYES_FOLLOWUPS.md` flags "Calibration on real DICOM plans" as the
 gating step before any clinical claim, ingested via the existing
 `SeriesDicomImporter`. Source from **TCIA** (The Cancer Imaging Archive):
 
@@ -152,8 +152,8 @@ matrix with contiguous per-structure masks.
 
 ## References
 
-- `HIERARCHICAL_BAYES_DESIGN.md` — Course prior architecture + σ-calibration record.
-- `HIERARCHICAL_BAYES_FOLLOWUPS.md` — "Calibration on real DICOM plans" gate (item 3, stretch items).
+- `docs/HIERARCHICAL_BAYES_DESIGN.md` — Course prior architecture + σ-calibration record.
+- `docs/HIERARCHICAL_BAYES_FOLLOWUPS.md` — "Calibration on real DICOM plans" gate (item 3, stretch items).
 - `docs/amortized_optimization_and_sigma_estimation.md` — amortized init/σ networks; "100+ patients" data-collection step.
 - `python/pybrimstone/datasets.py` — the loader.
 - `python/tests/test_datasets.py` — loader tests.

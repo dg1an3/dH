@@ -8,7 +8,7 @@ This document records the decision, the constraints that forced it, what has
 been done, and the remaining work. Companion docs:
 
 - [`BUILD_NATIVE.md`](BUILD_NATIVE.md) — how to build the extension.
-- [`../CYTHON_WRAPPER_DESIGN.md`](../CYTHON_WRAPPER_DESIGN.md) — the full
+- [`../docs/CYTHON_WRAPPER_DESIGN.md`](../docs/CYTHON_WRAPPER_DESIGN.md) — the full
   intended Python API (class shapes apply regardless of binding tech).
 
 ---

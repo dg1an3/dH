@@ -22,3 +22,21 @@ python/*.log
 data/amortized_samples/
 # CMake build trees (CMakePresets.json binaryDir)
 build/
+
+# UMAP inventory-embedding artifacts: regenerable from the pipeline scripts
+# in python/umap/ (see python/umap/README.md). Not checked in — build locally.
+python/class_embeddings.json
+python/component_embeddings.json
+python/umap/inventory_embeddings.npy
+python/umap/inventory_meta.json
+python/umap/umap_sweep.json
+python/umap/umap_viewer/data.json
+
+# Generated clangd compile database (built by tools/emacs/gen-compile-commands.ps1)
+compile_commands.json
+
+# Visual Studio "Upgrade C++ Build Tools" wizard artifacts (generated operation records)
+.github/upgrades/
+
+# Local Claude Code MCP config: machine-specific absolute paths (Emacs, repo root)
+.mcp.json
