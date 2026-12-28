@@ -10,20 +10,20 @@ if(WIN32)
 endif()
 add_test(NAME raster_test COMMAND raster_test)
 
-# End-to-end plan optimization. Not yet tried against an MFC build of RtModel.
+# Tests that plan a phantom. Not yet tried against an MFC build of RtModel.
 if(NOT WIN32)
-    add_executable(plan_optimize_test plan_optimize_test.cpp)
-    target_include_directories(plan_optimize_test PRIVATE ${PROJECT_SOURCE_DIR}/RtModel)
-    target_link_libraries(plan_optimize_test PRIVATE RtModel)
-    # the energy kernels are looked up next to the executable
-    add_custom_command(TARGET plan_optimize_test POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            ${PROJECT_SOURCE_DIR}/Brimstone/2MV_kernel.dat
-            ${PROJECT_SOURCE_DIR}/Brimstone/6MV_kernel.dat
-            ${PROJECT_SOURCE_DIR}/Brimstone/15MV_kernel.dat
-            $<TARGET_FILE_DIR:plan_optimize_test>
-        VERBATIM
-    )
+    foreach(_test plan_optimize_test gradient_test)
+        add_executable(${_test} ${_test}.cpp phantom_plan.h)
+        target_include_directories(${_test} PRIVATE ${PROJECT_SOURCE_DIR}/RtModel)
+        target_link_libraries(${_test} PRIVATE RtModel)
+    endforeach()
+
     add_test(NAME plan_optimize_test COMMAND plan_optimize_test)
-    set_tests_properties(plan_optimize_test PROPERTIES TIMEOUT 300)
+    add_test(NAME gradient_test_kl COMMAND gradient_test)
+    add_test(NAME gradient_test_cross_entropy COMMAND gradient_test)
+    set_tests_properties(plan_optimize_test gradient_test_kl gradient_test_cross_entropy
+        PROPERTIES TIMEOUT 300
+        ENVIRONMENT "BRIMSTONE_KERNEL_DIR=${PROJECT_SOURCE_DIR}/Brimstone")
+    set_property(TEST gradient_test_cross_entropy APPEND PROPERTY
+        ENVIRONMENT "BRIMSTONE_KLDIVTERM_TARGETCROSSENTROPY=1")
 endif()
