@@ -36,11 +36,15 @@ n > 1 show means; the third 1e-12 run at 5 beams is the pilot.
 
 ### 7 beams
 
-| W | n | F | KL | H | H/H_max |
-|---|---|---|---|---|---|
-| 1e-12 | 1 | 0.00260 | 0.00260 | 60.5 | 32% |
-| 2e-4 | 1 | -0.02082 | 0.00321 | 120.1 | 63% |
-| 3e-4 | 1 | -0.03443 | 0.00504 | 131.6 | 70% |
+Includes eight runs added later the same day.
+
+| W | n | F | KL | KL range | H | H/H_max |
+|---|---|---|---|---|---|---|
+| 1e-12 | 3 | 0.00329 | 0.00329 | 0.0026-0.0040 | 57.7 | 30% |
+| 5e-5 | 2 | -0.00292 | 0.00157 | 0.0016-0.0016 | 89.9 | 47% |
+| 1e-4 | 2 | -0.00846 | 0.00235 | 0.0023-0.0024 | 108.0 | 57% |
+| 2e-4 | 3 | -0.02083 | 0.00323 | 0.0032-0.0033 | 120.3 | 64% |
+| 3e-4 | 1 | -0.03443 | 0.00504 | -- | 131.6 | 70% |
 
 ### What changed
 
@@ -52,20 +56,26 @@ n > 1 show means; the third 1e-12 run at 5 beams is the pilot.
   `H` does not move (1e-12 to 1e-5). KL at 1e-4 and 1.5e-4 is inside that range
   and 2e-4 is just above it. From 2.5e-4 up the cost is clear: 0.0044 at
   2.5e-4, 0.011 at 1e-3, 0.025 at 3e-3.
-- **At 7 beams the cost shows sooner.** Against W=1e-12, KL is 23% higher at
-  2e-4 and 94% higher at 3e-4. These are single runs. The July finding that
-  3e-4 is more efficient at 7 beams than at 5 does not hold here.
+- **At 7 beams, KL is lowest at 5e-5**, at about half its value with entropy off,
+  and rises from there. At 2e-4 it is about level with entropy off. At 3e-4 it is
+  higher than in any other 7-beam run, but that is a single run. The July finding
+  that 3e-4 is more efficient at 7 beams than at 5 does not hold here.
+
+  Correction: this note first said that KL at 7 beams was 23% higher at 2e-4 and
+  94% higher at 3e-4 than with entropy off. That relied on one entropy-off run
+  (KL 0.0026). Two more gave 0.0033 and 0.0040, so the baseline is too noisy to
+  support those figures.
 
 ### Which W to use
 
 If the separable term is used at all, **1e-4 is the better starting point at 5
 beams**: `H` rises about 50% with no detectable KL cost. 2e-4 raises it about
-73%, with a possible small cost. 1e-4 has one run, and has not been tried at 7
-beams.
+73%, with a possible small cost. 1e-4 has one run at 5 beams. At
+7 beams, 5e-5 gives the lowest KL.
 
 This says nothing about whether higher `H` gives a better plan. DVHs were not
-compared. The argument below against the term itself, that it pulls every
-beamlet toward q = 0.5, does not depend on the gradient bug.
+compared at 5 beams. The argument below against the term itself, that it pulls
+every beamlet toward q = 0.5, does not depend on the gradient bug.
 
 ### Old gradient against fixed gradient
 
@@ -78,11 +88,12 @@ Two builds of the same day's code, differing only in `RtModel/Histogram.cpp` and
 | 5 | 2e-4 | -0.0084 | -0.0143 | 0.00454 | 0.00385 | 64.8 | 90.6 |
 | 5 | 3e-4 | -0.0169 | -0.0253 | 0.00434 | 0.00439 | 70.8 | 98.9 |
 | 5 | 1e-3 | -0.0820 | -0.1047 | 0.01176 | 0.01123 | 93.8 | 116.0 |
-| 7 | 1e-12 | 0.0031 | 0.0026 | 0.00306 | 0.00260 | 59.8 | 60.5 |
+| 7 | 1e-12 | 0.0031 | 0.0033 | 0.00306 | 0.00329 | 59.8 | 57.7 |
 | 7 | 3e-4 | -0.0225 | -0.0344 | 0.00305 | 0.00504 | 85.3 | 131.6 |
 
-The fixed gradient reaches a lower F in every pair. At 7 beams and W=3e-4 it
-does so with a *higher* KL: it now trades dose fit for entropy as F asks, which
+The fixed gradient reaches a lower F in all four pairs with entropy on. With it
+off (W=1e-12) the runs of the two builds overlap. At 7 beams and W=3e-4 it
+reaches the lower F with a *higher* KL: it now trades dose fit for entropy as F asks, which
 the old one did not manage to do.
 
 Even the old-gradient build gives lower KL than July (0.0037 against 0.0056 at 5
@@ -103,7 +114,8 @@ July driver needs the real mouse and keyboard, so these runs used one that sends
 window messages only. It takes its prescriptions from
 `automate_brimstone_ui.py`, and the values were read back from the toolbar in
 every run but the pilot. `BRIMSTONE_LEGACY_PLANAR=1` was set to skip the web planar view.
-The driver is not committed.
+The driver is not committed. The added 7-beam runs used a later build of `main`
+(`ad8da57`) with a temporary, uncommitted DVH dump.
 
 ```
 fixed 5 beams  W=1e-12   free_energy=0.003473148395  kl=0.003473148448  entropy=52.39129025
@@ -133,6 +145,16 @@ old   5 beams  W=3e-4    free_energy=-0.01690417946  kl=0.004343994495  entropy=
 old   5 beams  W=1e-3    free_energy=-0.08203816773  kl=0.01175742425  entropy=93.79559198
 old   7 beams  W=1e-12   free_energy=0.003055296128  kl=0.003055296188  entropy=59.81881771
 old   7 beams  W=3e-4    free_energy=-0.02253077909  kl=0.003048354587  entropy=85.26377893
+
+# added later the same day, 7 beams
+fixed 7 beams  W=1e-12   free_energy=0.00399347869  kl=0.003993478746  entropy=56.25036853
+fixed 7 beams  W=1e-12   free_energy=0.003281374159  kl=0.003281374216  entropy=56.32004885
+fixed 7 beams  W=5e-5    free_energy=-0.002936662904  kl=0.001552684066  entropy=89.78693941
+fixed 7 beams  W=5e-5    free_energy=-0.002906804305  kl=0.001589356797  entropy=89.92322204
+fixed 7 beams  W=1e-4    free_energy=-0.008413093846  kl=0.0023081529  entropy=107.2124675
+fixed 7 beams  W=1e-4    free_energy=-0.008498006928  kl=0.002385265443  entropy=108.8327237
+fixed 7 beams  W=2e-4    free_energy=-0.02080328343  kl=0.003182917103  entropy=119.9310027
+fixed 7 beams  W=2e-4    free_energy=-0.02088343445  kl=0.003286846402  entropy=120.8514043
 ```
 
 ---
