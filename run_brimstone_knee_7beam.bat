@@ -1,6 +1,6 @@
 @echo off
 REM ==================================================================
-REM  Brimstone -- separable entropy at the knee (W = 2e-4), 7-beam plan
+REM  Brimstone -- separable entropy (W = 5e-5), 7-beam plan
 REM  Fully automated: launches the app, imports the DICOM micro series,
 REM  builds a 7-beam plan, sets the 5-structure prescription, and runs
 REM  the optimizer -- then leaves the window open for DVH inspection.
@@ -13,7 +13,7 @@ setlocal
 
 REM --- regularizer configuration -----------------------------------
 set "BRIMSTONE_ENTROPY_SEPARABLE=1"
-set "BRIMSTONE_ENTROPY_WEIGHT=2e-4"
+set "BRIMSTONE_ENTROPY_WEIGHT=5e-5"
 set "BRIMSTONE_DETERMINISTIC=1"
 set "BRIMSTONE_BEAM_COUNT=7"
 
