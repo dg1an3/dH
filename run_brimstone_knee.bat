@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================
-REM  Brimstone -- separable entropy at the knee (W = 2e-4)
+REM  Brimstone -- separable entropy (W = 5e-5)
 REM  Launches the app with the regularizer configured; build the
 REM  plan (Import DICOM -> Plan Setup: 7 beams -> prescriptions ->
 REM  Optimize) yourself in the GUI. The env vars below are read by
@@ -9,7 +9,7 @@ REM ============================================================
 setlocal
 
 set "BRIMSTONE_ENTROPY_SEPARABLE=1"
-set "BRIMSTONE_ENTROPY_WEIGHT=2e-4"
+set "BRIMSTONE_ENTROPY_WEIGHT=5e-5"
 set "BRIMSTONE_DETERMINISTIC=1"
 
 set "EXE=C:\dev_dH_and_friends\dH\x64\Release\Brimstone.exe"
