@@ -20,6 +20,8 @@ static char THIS_FILE[] = __FILE__;
 
 /////////////////////////////////////////////////////////////////////////////
 CPrescriptionToolbar::CPrescriptionToolbar(CWnd *pParent)
+	// not known until CMainFrame::ActivateFrame, which is after the first update
+	: m_pView(NULL)
 {
 }	// CPrescriptionToolbar::CPrescriptionToolbar
 
