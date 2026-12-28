@@ -47,6 +47,9 @@ public:
 
 // Operations
 
+	// flags the document as needing to be saved, after a contour is changed
+	void SetDocumentModified();
+
 	// drawing helpers
 	void DrawContours(CDC *pDC);
 	void DrawImages(CDC *pDC);

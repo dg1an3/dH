@@ -60,6 +60,9 @@ public:
 public:
 	virtual void DoDataExchange(CDataExchange* pDX);
 
+	// clears the structure list, which refers directly to the structures
+	void ResetStructures();
+
 // Overrides
 	// ClassWizard generated virtual function overrides
 	//{{AFX_VIRTUAL(CPrescriptionToolbar)

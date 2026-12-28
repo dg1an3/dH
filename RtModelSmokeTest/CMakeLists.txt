@@ -39,3 +39,11 @@ set_tests_properties(plan_optimize_test gradient_test_kl gradient_test_cross_ent
     PROPERTIES TIMEOUT 300)
 set_tests_properties(gradient_test_cross_entropy PROPERTIES
     ENVIRONMENT "BRIMSTONE_KLDIVTERM_TARGETCROSSENTROPY=1")
+
+# save / load round trip on a synthetic plan (needs no kernel files)
+add_executable(plan_file_test plan_file_test.cpp)
+target_include_directories(plan_file_test PRIVATE ${PROJECT_SOURCE_DIR}/RtModel)
+target_link_libraries(plan_file_test PRIVATE RtModel)
+add_dependencies(plan_file_test test_runtime_files)
+add_test(NAME plan_file_test COMMAND plan_file_test)
+set_tests_properties(plan_file_test PROPERTIES TIMEOUT 300)

@@ -299,6 +299,7 @@
     <ClCompile Include="KLDivTerm.cpp" />
     <ClCompile Include="ObjectiveFunction.cpp" />
     <ClCompile Include="Plan.cpp" />
+    <ClCompile Include="PlanFile.cpp" />
     <ClCompile Include="PlanOptimizer.cpp" />
     <ClCompile Include="PlanPyramid.cpp" />
     <ClCompile Include="PlanXmlFile.cpp" />
@@ -329,6 +330,7 @@
     <ClInclude Include="include\MatrixNxM.h" />
     <ClInclude Include="include\ObjectiveFunction.h" />
     <ClInclude Include="include\Plan.h" />
+    <ClInclude Include="include\PlanFile.h" />
     <ClInclude Include="include\PlanOptimizer.h" />
     <ClInclude Include="include\PlanPyramid.h" />
     <ClInclude Include="include\PlanXmlFile.h" />

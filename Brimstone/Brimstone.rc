@@ -328,7 +328,7 @@ END
 
 STRINGTABLE
 BEGIN
-    IDR_MAINFRAME           "Brimstone\n\nBrimst\n\n\nBrimstone.Document\nBrimst Document"
+    IDR_MAINFRAME           "Brimstone\n\nBrimst\nBrimstone Plans (*.brim)\n.brim\nBrimstone.Document\nBrimst Document"
 END
 
 STRINGTABLE

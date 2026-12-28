@@ -27,6 +27,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 #   cmake --preset macos-arm64 && cmake --build --preset macos-arm64
 option(DH_BUILD_BRIMSTONE "Build the Brimstone MFC GUI (needs MSVC + MFC)" ${MSVC})
 option(DH_USE_IPP "Use Intel IPP (oneAPI) for vector/convolution kernels" ${MSVC})
+option(DH_BUILD_TESTS "Build the RtModel tests (run with ctest)" ON)
 option(DH_BUILD_PYTHON "Build the rtmodel_core pybind11 module against the RtModel target" OFF)
 
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
@@ -94,11 +95,12 @@ if(DH_USE_IPP)
 endif()
 
 # --- targets -----------------------------------------------------------------
-# enable_testing() must be at the top level for ctest to see subdirectory tests
-enable_testing()
-
 add_subdirectory(RtModel)
-add_subdirectory(RtModelSmokeTest)
+if(DH_BUILD_TESTS)
+    # enable_testing() must be at the top level for ctest to see subdirectory tests
+    enable_testing()
+    add_subdirectory(RtModelSmokeTest)
+endif()
 if(MSVC)
     add_subdirectory(Graph)
 endif()

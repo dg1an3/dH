@@ -12,6 +12,8 @@
 
 #include "BrimstoneDoc.h"
 #include "BrimstoneView.h"
+#include "PrescriptionToolbar.h"
+#include "MainFrm.h"
 #include "OptGraphHtml.h"
 #include "DvhViewHtml.h"
 
@@ -131,13 +133,24 @@ void
 #ifdef USE_RTOPT
 	// add to the prescription object
 	GetDocument()->m_pOptimizer->/*GetPrescription(0)->*/AddStructureTerm(pVOIT);
+	GetDocument()->SetModifiedFlag(TRUE);
 
+	AddTargetCurve((dH::KLDivTerm*)pVOIT);
+#endif
+}
+
+/////////////////////////////////////////////////////////////////////////////
+void
+	CBrimstoneView::AddTargetCurve(dH::KLDivTerm * pKLDT)
+	// adds the target curve for a term that is already part of the prescription
+{
+#ifdef USE_RTOPT
 	// get the struct
-	dH::Structure *pStruct = pVOIT->GetVOI();
+	dH::Structure *pStruct = pKLDT->GetVOI();
 
 	// form the data series
 	CTargetDVHSeries::Pointer pTargetDvhSeries = CTargetDVHSeries::New();
-	pTargetDvhSeries->SetForKLDivTerm((dH::KLDivTerm*)pVOIT);
+	pTargetDvhSeries->SetForKLDivTerm(pKLDT);
 	pTargetDvhSeries->OnKLDTChanged();
 
 	pTargetDvhSeries->SetColor(pStruct->GetColor());
@@ -333,6 +346,9 @@ void CBrimstoneView::OnDvhMessage(const std::wstring & msg)
 			prio++;
 		}
 	}
+
+	// every one of the commands is an edit
+	pDoc->SetModifiedFlag(TRUE);
 
 	// reflect the change back to the page and repaint the image view (colors/regions)
 	SendStructuresToDvh();
@@ -764,6 +780,19 @@ void
 	m_pOptThread->SetPlanOpt(GetDocument()->m_pOptimizer.get());
 #endif
 
+	// a different series means that a document was opened, created, or imported
+	if (m_wndPlanarView.GetSeries() != GetDocument()->m_pSeries.GetPointer())
+	{
+		// these still refer to the previous structures
+		m_wndPlanarView.SetSelectedStructure(NULL);
+		m_wndPlanarView.SetSelectedContour(nullptr);
+		m_wndPlanarView.SetSelectedVertex(-1);
+
+		CMainFrame *pFrame = DYNAMIC_DOWNCAST(CMainFrame, GetParentFrame());
+		if (pFrame != NULL)
+			pFrame->ResetStructures();
+	}
+
 	if (GetDocument()->m_pSeries)
 	{
 		m_wndPlanarView.SetSeries(GetDocument()->m_pSeries);
@@ -805,6 +834,16 @@ void
 		{
 			AddHistogram(pStruct);
 		}
+
+#ifdef USE_RTOPT
+		// and the target curve, if the prescription was loaded with the plan
+		dH::KLDivTerm *pKLDT = dynamic_cast<dH::KLDivTerm*>(
+			GetDocument()->m_pOptimizer->GetPrescription(0)->GetStructureTerm(pStruct));
+		if (NULL != pKLDT)
+		{
+			AddTargetCurve(pKLDT);
+		}
+#endif
 	}
 
 	m_graphDVH.Invalidate(TRUE);
@@ -863,6 +902,7 @@ void
 
 		m_pOptThread->PostThreadMessage(WM_OPTIMIZER_START, 0, 0);
 		m_bOptimizerRun = true;
+		GetDocument()->m_bOptimizerRunning = true;
 	}
 	else
 	{
@@ -940,12 +980,14 @@ LRESULT
 	if (pOID != NULL)
 	{
 		GetDocument()->m_pOptimizer->SetStateVectorToPlan(pOID->m_vParam);
+		GetDocument()->SetModifiedFlag(TRUE);
 		SendDvhCurvesToDvh();
 		SendDoseSliceToPlanar();		// refresh isodose curves with the final dose
 		RedrawWindow(NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
 	}
 
 	m_bOptimizerRun = false;
+	GetDocument()->m_bOptimizerRunning = false;
 
 	// Sweep instrumentation: when BRIMSTONE_OBJECTIVE_FILE is set (e.g. by the
 	//	isocenter-sweep driver), write the final level-0 objective value to that

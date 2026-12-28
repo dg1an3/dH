@@ -19,6 +19,8 @@ public:
 
 // Operations
 public:
+	// call when the document's structures have been replaced
+	void ResetStructures() { m_wndPrescToolBar.ResetStructures(); }
 
 // Overrides
 	// ClassWizard generated virtual function overrides

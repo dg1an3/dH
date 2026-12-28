@@ -13,6 +13,7 @@ set(RTMODEL_SOURCES
     KLDivTerm.cpp
     ObjectiveFunction.cpp
     Plan.cpp
+    PlanFile.cpp
     PlanOptimizer.cpp
     PlanPyramid.cpp
     PlanXmlFile.cpp
@@ -37,6 +38,7 @@ set(RTMODEL_HEADERS
     include/MatrixNxM.h
     include/ObjectiveFunction.h
     include/Plan.h
+    include/PlanFile.h
     include/PlanOptimizer.h
     include/PlanPyramid.h
     include/Platform.h

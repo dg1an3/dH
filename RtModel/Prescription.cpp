@@ -93,11 +93,6 @@ bool
 ///////////////////////////////////////////////////////////////////////////////
 Prescription::~Prescription()
 {
-	for (auto& entry : m_mapVOITs)
-	{
-		delete entry.second;
-	}
-
 }	// Prescription::~Prescription
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -106,7 +101,7 @@ VOITerm *
 {
 	auto iter = m_mapVOITs.find(pStruct);
 
-	return (iter != m_mapVOITs.end()) ? iter->second : NULL;
+	return (iter != m_mapVOITs.end()) ? iter->second.GetPointer() : NULL;
 
 }	// Prescription::GetStructureTerm
 
@@ -210,7 +205,6 @@ void
 	auto iter = m_mapVOITs.find(pStruct);
 	if (iter != m_mapVOITs.end())
 	{
-		delete iter->second;
 		m_mapVOITs.erase(iter);
 	}
 

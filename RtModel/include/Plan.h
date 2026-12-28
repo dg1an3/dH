@@ -53,6 +53,8 @@ public:
 	/** histogram accessor / creator */
 	CHistogram *GetHistogram(dH::Structure *pSurface, bool bCreate);
 	void RemoveHistogram(dH::Structure *pStructure);
+	bool HasHistogram(dH::Structure *pStructure) const
+	{ return m_mapHistograms.count(pStructure->GetName()) != 0; }
 
 	/** the beams for this plan */
 	int GetBeamCount() const;
