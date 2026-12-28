@@ -1,6 +1,6 @@
 // Copyright (C) 2nd Messenger Systems - U. S. Patent 7,369,645
 // $Id: PlanPyramid.cpp 647 2009-11-05 21:52:59Z dglane001 $
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "PlanPyramid.h"
 
 #include "itkBinomialBlurImageFilter.h"

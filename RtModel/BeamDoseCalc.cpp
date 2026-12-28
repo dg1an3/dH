@@ -80,7 +80,7 @@ void
 
 	// calc isocenter position
 	Vector<REAL, 3> vIsocenter = m_pBeam->GetIsocenter();
-	MultHG(mBeamBasisInv, vIsocenter, m_vIsocenter_vxl);
+	MultHG<3>(mBeamBasisInv, vIsocenter, m_vIsocenter_vxl);
 	m_vIsocenter_vxl[2] = vIsocenter[2];
 	//m_vIsocenter_vxl[0] -= m_pBeam->m_dose->GetOrigin()[0];
 	//m_vIsocenter_vxl[1] -= m_pBeam->m_dose->GetOrigin()[1];

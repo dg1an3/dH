@@ -7,6 +7,8 @@
 #pragma once
 #endif // _MSC_VER > 1000
 
+#ifdef _WIN32
+
 #define WIN32_LEAN_AND_MEAN		// Exclude rarely-used stuff from Windows headers
 
 #ifndef VC_EXTRALEAN
@@ -24,11 +26,16 @@
 #include <afxtempl.h>
 #include <atlcoll.h>
 
+#endif // _WIN32
+
+// stands in for the Win32 names above on other platforms
+#include <Platform.h>
+
 // math include
 #include <math.h>
 
 // utility macros
-#include <UtilMacros.h>
+#include <utilmacros.h>
 
 // MTL includes
 #include <MatrixNxM.h>

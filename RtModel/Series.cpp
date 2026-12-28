@@ -2,7 +2,7 @@
 // $Id: Series.cpp 640 2009-06-13 05:06:50Z dglane001 $
 #include "stdafx.h"
 
-#include <UtilMacros.h>
+#include <utilmacros.h>
 
 #include <Series.h>
 

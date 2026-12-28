@@ -6,7 +6,13 @@
   "dependencies": [
     "itk",
     "vxl",
-    "dcmtk",
-    "webview2"
+    {
+      "name": "dcmtk",
+      "platform": "windows"
+    },
+    {
+      "name": "webview2",
+      "platform": "windows"
+    }
   ]
 }

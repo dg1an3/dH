@@ -1,6 +1,6 @@
 // Copyright (C) 2nd Messenger Systems - U. S. Patent 7,369,645
 // $Id: PlanOptimizer.cpp 647 2009-11-05 21:52:59Z dglane001 $
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "PlanOptimizer.h"
 
 #include <ConjGradOptimizer.h>
@@ -493,7 +493,7 @@ void
 	CPlan *pPlan = GetPyramid()->GetPlan(nScale);
 	int nBeamletCount = pPlan->GetBeamAt(nBeam/*0*/)->GetBeamletCount();
 	int nBeamletOffset = nBeamletCount / 2;
-	ConformTo<VOXEL_REAL>(pPlan->GetBeamAt(nBeam)->GetIntensityMap(), 
+	ConformTo<VOXEL_REAL, 1>(pPlan->GetBeamAt(nBeam)->GetIntensityMap(), 
 		pIntensityMap);		// TODO: make this an ASSERT, as caller should be responsible for this
 	assert(nBeamletCount == pIntensityMap->GetBufferedRegion().GetSize()[0]);
 

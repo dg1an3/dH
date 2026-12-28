@@ -16,6 +16,8 @@
 // compiled out entirely in release builds.
 //////////////////////////////////////////////////////////////////////
 
+#include <Platform.h>
+
 #include <cassert>
 #include <cstdio>
 
