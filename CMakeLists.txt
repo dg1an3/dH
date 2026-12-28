@@ -22,8 +22,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(DH_BUILD_BRIMSTONE "Build the Brimstone MFC GUI (needs MSVC + MFC)" ON)
-option(DH_USE_IPP "Use Intel IPP (oneAPI) for vector/convolution kernels" ON)
+# Graph and Brimstone are MFC; everywhere else only RtModel (and optionally the
+# Python module) is built, without IPP:
+#   cmake --preset macos-arm64 && cmake --build --preset macos-arm64
+option(DH_BUILD_BRIMSTONE "Build the Brimstone MFC GUI (needs MSVC + MFC)" ${MSVC})
+option(DH_USE_IPP "Use Intel IPP (oneAPI) for vector/convolution kernels" ${MSVC})
 option(DH_BUILD_PYTHON "Build the rtmodel_core pybind11 module against the RtModel target" OFF)
 
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
@@ -32,28 +35,30 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-if(NOT MSVC)
-    message(FATAL_ERROR
-        "dH currently builds only with MSVC: RtModel/Graph/Brimstone use MFC "
-        "(CString/CArray) and Intel IPP. A non-MFC RtModel is roadmap work "
-        "(ROADMAP.md section 0).")
+if(WIN32 AND NOT MSVC)
+    message(FATAL_ERROR "On Windows dH builds only with MSVC (RtModel's stdafx.h uses MFC)")
+endif()
+if(DH_BUILD_BRIMSTONE AND NOT MSVC)
+    message(FATAL_ERROR "DH_BUILD_BRIMSTONE needs MSVC + MFC")
 endif()
 
 # --- toolchain-wide settings shared by the three targets (from the vcxprojs) ---
 # Dynamic MFC for every target (RtModel/Graph use CString etc. too).
-set(CMAKE_MFC_FLAG 2)
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+if(MSVC)
+    set(CMAKE_MFC_FLAG 2)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 
-add_compile_definitions(
-    WIN32
-    UNICODE
-    _UNICODE
-    NOMINMAX
-    USE_RTOPT
-)
-# /Zc:__cplusplus: report the real standard so ITK/VXL pick C++17 paths.
-# /MP: parallel compilation within a target.
-add_compile_options(/Zc:__cplusplus /MP)
+    add_compile_definitions(
+        WIN32
+        UNICODE
+        _UNICODE
+        NOMINMAX
+    )
+    # /Zc:__cplusplus: report the real standard so ITK/VXL pick C++17 paths.
+    # /MP: parallel compilation within a target.
+    add_compile_options(/Zc:__cplusplus /MP)
+endif()
+add_compile_definitions(USE_RTOPT)
 
 # --- dependencies ------------------------------------------------------------
 # ITK (vcpkg port "itk"): all modules; RtModel uses Common, ImageGrid,
@@ -93,7 +98,10 @@ endif()
 enable_testing()
 
 add_subdirectory(RtModel)
-add_subdirectory(Graph)
+add_subdirectory(RtModelSmokeTest)
+if(MSVC)
+    add_subdirectory(Graph)
+endif()
 
 if(DH_BUILD_BRIMSTONE)
     add_subdirectory(Brimstone)

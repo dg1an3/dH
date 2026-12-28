@@ -26,6 +26,21 @@ The solution contains three projects:
 - **Brimstone** (executable) - GUI application
 - **Graph** (library) - Visualization components
 
+### macOS (RtModel only)
+
+RtModel and its headless tests also build with AppleClang, without MFC, IPP or
+the GUI. The first configure builds ITK and VXL from source through vcpkg.
+```bash
+export VCPKG_ROOT=/path/to/vcpkg
+cmake --preset macos-arm64
+cmake --build --preset macos-arm64
+ctest --preset macos-arm64
+```
+Win32/MSVC names used by RtModel are mapped in `RtModel/include/Platform.h`.
+Region masks come from `RtModel/include/PolygonRaster.h` instead of GDI.
+Kernel `.dat` files are read from the executable's directory, or from
+`BRIMSTONE_KERNEL_DIR` if set.
+
 ### Build Configurations
 - Debug|Win32, Debug|x64
 - Release|Win32, Release|x64

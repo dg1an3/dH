@@ -39,6 +39,8 @@ set(RTMODEL_HEADERS
     include/Plan.h
     include/PlanOptimizer.h
     include/PlanPyramid.h
+    include/Platform.h
+    include/PolygonRaster.h
     include/PlanXmlFile.h
     include/Prescription.h
     include/Series.h

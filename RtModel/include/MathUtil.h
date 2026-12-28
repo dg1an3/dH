@@ -3,6 +3,8 @@
 #if !defined(MATHUTIL_H)
 #define MATHUTIL_H
 
+#include <Platform.h>
+
 // standard math libraries
 #include <cassert>
 #include <cctype>

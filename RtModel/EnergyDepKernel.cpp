@@ -3,7 +3,17 @@
 #include "stdafx.h"
 #include "EnergyDepKernel.h"
 
+#ifdef _WIN32
 #include <direct.h>
+#else
+#include <climits>
+#include <cstdint>
+#include <cstdlib>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+#endif
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -220,30 +230,59 @@ void
 
 
 //////////////////////////////////////////////////////////////////////
+static std::string GetKernelDirectory()
+	// the directory holding the kernel .dat files, with trailing separator:
+	//	the executable's own, unless (non-Windows only) BRIMSTONE_KERNEL_DIR
+	//	is set -- needed when the executable is e.g. a Python interpreter
+{
+#ifdef _WIN32
+	const char cSeparator = '\\';
+	char szModulePath[MAX_PATH] = "";
+	::GetModuleFileNameA(::GetModuleHandle(NULL), szModulePath, MAX_PATH);
+#else
+	const char cSeparator = '/';
+	const char *pszEnv = getenv("BRIMSTONE_KERNEL_DIR");
+	if (pszEnv != NULL && pszEnv[0] != '\0')
+		return std::string(pszEnv) + cSeparator;
+
+	char szModulePath[PATH_MAX] = "";
+#ifdef __APPLE__
+	uint32_t nSize = sizeof(szModulePath);
+	if (_NSGetExecutablePath(szModulePath, &nSize) != 0)
+		szModulePath[0] = '\0';
+#else
+	ssize_t nLength = readlink("/proc/self/exe",
+		szModulePath, sizeof(szModulePath) - 1);
+	szModulePath[nLength > 0 ? nLength : 0] = '\0';
+#endif
+#endif
+
+	std::string strDirectory(szModulePath);
+	std::string::size_type nLastSlash = strDirectory.find_last_of(cSeparator);
+	if (nLastSlash != std::string::npos)
+		strDirectory = strDirectory.substr(0, nLastSlash);
+	return strDirectory + cSeparator;
+}
+
+//////////////////////////////////////////////////////////////////////
 void CEnergyDepKernel::LoadKernel()
 {
 	// form current path
-	char szModulePath[MAX_PATH] = "";
-	::GetModuleFileNameA(::GetModuleHandle(NULL), szModulePath, MAX_PATH);
-
-	std::string strFilename(szModulePath);
-	std::string::size_type nLastSlash = strFilename.find_last_of('\\');
-	if (nLastSlash != std::string::npos)
-		strFilename = strFilename.substr(0, nLastSlash);
+	std::string strFilename = GetKernelDirectory();
 
 	if (IsApproxEqual(m_energy, 15.0))
 	{
-		strFilename += "\\15MV_kernel.dat";
+		strFilename += "15MV_kernel.dat";
 		Set_mu(1.941E-02);
 	}
 	else if (IsApproxEqual(m_energy, 6.0))
 	{
-		strFilename += "\\6MV_kernel.dat";
+		strFilename += "6MV_kernel.dat";
 		Set_mu(2.770E-02);
 	}
 	else if (IsApproxEqual(m_energy, 2.0))
 	{
-		strFilename += "\\2MV_kernel.dat";
+		strFilename += "2MV_kernel.dat";
 		Set_mu(4.942E-02);
 
 	}
