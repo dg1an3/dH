@@ -87,6 +87,14 @@
   ],
   "testPresets": [
     {
+      "name": "vs2022-x64-release",
+      "configurePreset": "vs2022-x64",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
       "name": "macos-arm64",
       "configurePreset": "macos-arm64",
       "output": {

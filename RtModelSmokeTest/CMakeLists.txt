@@ -10,20 +10,32 @@ if(WIN32)
 endif()
 add_test(NAME raster_test COMMAND raster_test)
 
-# Tests that plan a phantom. Not yet tried against an MFC build of RtModel.
-if(NOT WIN32)
-    foreach(_test plan_optimize_test gradient_test)
-        add_executable(${_test} ${_test}.cpp phantom_plan.h)
-        target_include_directories(${_test} PRIVATE ${PROJECT_SOURCE_DIR}/RtModel)
-        target_link_libraries(${_test} PRIVATE RtModel)
-    endforeach()
-
-    add_test(NAME plan_optimize_test COMMAND plan_optimize_test)
-    add_test(NAME gradient_test_kl COMMAND gradient_test)
-    add_test(NAME gradient_test_cross_entropy COMMAND gradient_test)
-    set_tests_properties(plan_optimize_test gradient_test_kl gradient_test_cross_entropy
-        PROPERTIES TIMEOUT 300
-        ENVIRONMENT "BRIMSTONE_KERNEL_DIR=${PROJECT_SOURCE_DIR}/Brimstone")
-    set_property(TEST gradient_test_cross_entropy APPEND PROPERTY
-        ENVIRONMENT "BRIMSTONE_KLDIVTERM_TARGETCROSSENTROPY=1")
+# Tests that plan a phantom. RtModel looks for its energy kernels next to the
+# executable, and on Windows the IPP DLLs have to be there too. One target
+# copies them for both tests, so parallel builds do not race on the files.
+file(GLOB _kernels CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/Brimstone/*kernel.dat")
+set(_ipp_dlls "")
+if(DH_IPP_FOUND AND IPP_BIN_DIR)
+    file(GLOB _ipp_dlls "${IPP_BIN_DIR}/ipps*.dll" "${IPP_BIN_DIR}/ippcore*.dll")
 endif()
+add_custom_target(test_runtime_files
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_kernels} ${_ipp_dlls}
+        $<TARGET_FILE_DIR:conv_smoke_test>
+    COMMENT "Deploying kernel files for the RtModel tests"
+    VERBATIM
+)
+
+foreach(_test plan_optimize_test gradient_test)
+    add_executable(${_test} ${_test}.cpp phantom_plan.h)
+    target_include_directories(${_test} PRIVATE ${PROJECT_SOURCE_DIR}/RtModel)
+    target_link_libraries(${_test} PRIVATE RtModel)
+    add_dependencies(${_test} test_runtime_files)
+endforeach()
+
+add_test(NAME plan_optimize_test COMMAND plan_optimize_test)
+add_test(NAME gradient_test_kl COMMAND gradient_test)
+add_test(NAME gradient_test_cross_entropy COMMAND gradient_test)
+set_tests_properties(plan_optimize_test gradient_test_kl gradient_test_cross_entropy
+    PROPERTIES TIMEOUT 300)
+set_tests_properties(gradient_test_cross_entropy PROPERTIES
+    ENVIRONMENT "BRIMSTONE_KLDIVTERM_TARGETCROSSENTROPY=1")
