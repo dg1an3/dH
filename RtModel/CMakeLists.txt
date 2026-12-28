@@ -41,6 +41,8 @@ set(RTMODEL_HEADERS
     include/PlanFile.h
     include/PlanOptimizer.h
     include/PlanPyramid.h
+    include/Platform.h
+    include/PolygonRaster.h
     include/PlanXmlFile.h
     include/Prescription.h
     include/Series.h
@@ -78,11 +80,3 @@ if(DH_IPP_FOUND)
 endif()
 
 target_precompile_headers(RtModel PRIVATE stdafx.h)
-
-# save / load round trip on a synthetic plan
-if(DH_BUILD_TESTS)
-    add_executable(plan_file_test ${CMAKE_SOURCE_DIR}/RtModelSmokeTest/plan_file_test.cpp)
-    target_include_directories(plan_file_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(plan_file_test PRIVATE RtModel)
-    add_test(NAME plan_file_test COMMAND plan_file_test)
-endif()

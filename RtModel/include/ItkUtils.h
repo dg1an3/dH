@@ -13,6 +13,8 @@
 #endif
 
 
+#include <Platform.h>
+
 #include <cassert>
 
 #include <itkImageRegionIterator.h>
@@ -253,17 +255,22 @@ void
 {
 	mBasis.SetIdentity();
 
-	const itk::ImageBase<DIM>::PointType& vOrigin = pVol->GetOrigin();
+	const typename itk::ImageBase<DIM>::PointType& vOrigin = pVol->GetOrigin();
 	for (int nR = 0; nR < DIM; nR++) 
 		mBasis(nR, DIM) = vOrigin[nR];
 
-	const itk::ImageBase<DIM>::SpacingType& vSpacing = pVol->GetSpacing();
-	const itk::ImageBase<DIM>::DirectionType& mDir = pVol->GetDirection();
+	const typename itk::ImageBase<DIM>::SpacingType& vSpacing = pVol->GetSpacing();
+	const typename itk::ImageBase<DIM>::DirectionType& mDir = pVol->GetDirection();
 	for (int nR = 0; nR < DIM; nR++)
 		for (int nC = 0; nC < DIM; nC++)
 			mBasis(nR, nC) = mDir(nR, nC) * vSpacing[nC];
 }
 
+
+//////////////////////////////////////////////////////////////////////
+template<class VOXEL_TYPE, int DIM>
+void 
+	ConformTo(const itk::ImageBase<DIM> *pFrom, itk::Image<VOXEL_TYPE,DIM> *pTo);
 
 //////////////////////////////////////////////////////////////////////
 template<class VOXEL_TYPE, int DIM> INLINE
@@ -870,7 +877,7 @@ inline void Decimate(const itk::Image<VOXEL_TYPE,3> *pVol,
 
 	pRes->SetOrigin(pVol->GetOrigin());
 
-	itk::Image<VOXEL_TYPE,3>::SpacingType spacing = pVol->GetSpacing();
+	typename itk::Image<VOXEL_TYPE,3>::SpacingType spacing = pVol->GetSpacing();
 	spacing *= 2.0;
 	pRes->SetSpacing(spacing);
 

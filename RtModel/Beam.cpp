@@ -63,7 +63,7 @@ void
 	itk::Matrix<REAL, 4, 4> mDoseBasis;
 	CalcBasis<3>(m_dose, mDoseBasis);
 	itk::Vector<REAL, 3> vCenter;
-	MultHG(mDoseBasis, vCenter_vxl, vCenter);
+	MultHG<3>(mDoseBasis, vCenter_vxl, vCenter);
 	rotXform->SetCenter(MakePoint<3>(vCenter));
 
 	itk::Matrix<REAL, 3, 3> mRot = 

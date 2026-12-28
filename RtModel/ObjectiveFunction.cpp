@@ -23,7 +23,7 @@ void
 			double *f, vnl_vector<double>* g)
 {
 	CVectorN<REAL> vX(x.size());
-	CopyElements<REAL>(&vX[0], &x[0], x.size());
+	CopyValues<REAL>(&vX[0], &x[0], x.size());
 
 	if (g != NULL)
 	{
@@ -36,7 +36,7 @@ void
 		{
 			(*this)(vX, &vG);
 		}
-		CopyElements<REAL>(&(*g)[0], &vG[0], x.size());
+		CopyValues<REAL>(&(*g)[0], &vG[0], x.size());
 	}
 	else
 	{

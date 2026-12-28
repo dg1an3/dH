@@ -198,11 +198,13 @@ void
 	assert(IsApproxEqual(sum, 1.0));
 #endif
 
+	// derivative kernels are +dK/dx: the minus sign from differentiating
+	//	K(bin - dose) with respect to dose is applied in Get_dBins
 	m_bin_dKernelVarMax.SetDim(nNeighborhood * 2 + 1);
     for (int nZ = -nNeighborhood; nZ <= nNeighborhood; nZ++)
 	{
         m_bin_dKernelVarMax[nZ + nNeighborhood] = 
-			dx * dGauss<REAL>(-nZ * dx, binKernelSigmaMax);
+			dx * dGauss<REAL>(nZ * dx, binKernelSigmaMax);
 	}
 
 	REAL binKernelSigmaMin = sqrt(varMin);
@@ -217,7 +219,7 @@ void
     for (int nZ = -nNeighborhood; nZ <= nNeighborhood; nZ++)
 	{
         m_bin_dKernelVarMin[nZ + nNeighborhood] = 
-			dx * dGauss<REAL>(-nZ * dx, binKernelSigmaMin);
+			dx * dGauss<REAL>(nZ * dx, binKernelSigmaMin);
 	}
 
 	// make sure recompute bin scaled volume

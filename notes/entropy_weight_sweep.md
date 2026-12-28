@@ -1,10 +1,168 @@
 # Entropy regularizer weight (W) sweep
 
-Date: 2026-07-20
+Date: 2026-07-20, rerun 2026-12-28
 
 Sweep of `BRIMSTONE_ENTROPY_WEIGHT` (referred to as *W*) over the separable
 entropy regularizer, plus a beam-count comparison. Written up because the
 previous determination of W left no record, and re-deriving it cost a session.
+
+## Rerun with the corrected gradient (2026-12-28)
+
+**This section replaces the W results below.** The July sweeps ran with a KL
+gradient of the wrong sign (fixed in PR #66). The entropy gradient's sign was
+right, so the two terms were combined with opposite signs and CG did not follow
+the gradient of F.
+
+Same DICOM series, isocenter, prescriptions and environment as in
+"Configuration" below. `H_max` is 135.2 at 5 beams and 189.2 at 7. Rows with
+n > 1 show means; the third 1e-12 run at 5 beams is the pilot.
+
+### 5 beams
+
+| W | n | F | KL | H | H/H_max |
+|---|---|---|---|---|---|
+| 1e-12 | 3 | 0.00358 | 0.00358 | 52.3 | 39% |
+| 1e-6 | 1 | 0.00332 | 0.00337 | 53.0 | 39% |
+| 3e-6 | 1 | 0.00298 | 0.00314 | 53.8 | 40% |
+| 1e-5 | 1 | 0.00228 | 0.00281 | 52.9 | 39% |
+| 3e-5 | 1 | 0.00127 | 0.00317 | 63.2 | 47% |
+| 1e-4 | 1 | -0.00473 | 0.00316 | 78.9 | 58% |
+| 1.5e-4 | 2 | -0.00934 | 0.00351 | 85.7 | 63% |
+| 2e-4 | 2 | -0.01427 | 0.00385 | 90.6 | 67% |
+| 2.5e-4 | 2 | -0.01997 | 0.00439 | 97.4 | 72% |
+| 3e-4 | 1 | -0.02529 | 0.00439 | 98.9 | 73% |
+| 1e-3 | 1 | -0.10474 | 0.01123 | 116.0 | 86% |
+| 3e-3 | 1 | -0.34661 | 0.02451 | 123.7 | 92% |
+
+### 7 beams
+
+Includes eight runs added later the same day.
+
+| W | n | F | KL | KL range | H | H/H_max |
+|---|---|---|---|---|---|---|
+| 1e-12 | 3 | 0.00329 | 0.00329 | 0.0026-0.0040 | 57.7 | 30% |
+| 5e-5 | 2 | -0.00292 | 0.00157 | 0.0016-0.0016 | 89.9 | 47% |
+| 1e-4 | 2 | -0.00846 | 0.00235 | 0.0023-0.0024 | 108.0 | 57% |
+| 2e-4 | 3 | -0.02083 | 0.00323 | 0.0032-0.0033 | 120.3 | 64% |
+| 3e-4 | 1 | -0.03443 | 0.00504 | -- | 131.6 | 70% |
+
+### What changed
+
+- **There is no step at 2e-4.** `H` sits at its inert level (52-54) up to 1e-5,
+  reaches 63 at 3e-5 and 79 at 1e-4, then keeps rising smoothly. The July jump
+  between 1.5e-4 and 2e-4 does not appear with the correct gradient.
+- **KL cannot separate the weights up to 2e-4 at 5 beams.** Repeats at one W
+  agree to 1-6%, but KL also wanders from 0.0028 to 0.0037 across weights where
+  `H` does not move (1e-12 to 1e-5). KL at 1e-4 and 1.5e-4 is inside that range
+  and 2e-4 is just above it. From 2.5e-4 up the cost is clear: 0.0044 at
+  2.5e-4, 0.011 at 1e-3, 0.025 at 3e-3.
+- **At 7 beams, KL is lowest at 5e-5**, at about half its value with entropy off,
+  and rises from there. At 2e-4 it is about level with entropy off. At 3e-4 it is
+  higher than in any other 7-beam run, but that is a single run. The July finding
+  that 3e-4 is more efficient at 7 beams than at 5 does not hold here.
+
+  Correction: this note first said that KL at 7 beams was 23% higher at 2e-4 and
+  94% higher at 3e-4 than with entropy off. That relied on one entropy-off run
+  (KL 0.0026). Two more gave 0.0033 and 0.0040, so the baseline is too noisy to
+  support those figures.
+
+### Which W to use
+
+If the separable term is used at all, **1e-4 is the better starting point at 5
+beams**: `H` rises about 50% with no detectable KL cost. 2e-4 raises it about
+73%, with a possible small cost. 1e-4 has one run at 5 beams. At
+7 beams, 5e-5 gives the lowest KL.
+
+This says nothing about whether higher `H` gives a better plan. DVHs were not
+compared at 5 beams. The argument below against the term itself, that it pulls
+every beamlet toward q = 0.5, does not depend on the gradient bug.
+
+### Old gradient against fixed gradient
+
+Two builds of the same day's code, differing only in `RtModel/Histogram.cpp` and
+`RtModel/KLDivTerm.cpp`:
+
+| beams | W | F old | F fixed | KL old | KL fixed | H old | H fixed |
+|---|---|---|---|---|---|---|---|
+| 5 | 1e-12 | 0.0037 | 0.0036 | 0.00371 | 0.00358 | 51.2 | 52.3 |
+| 5 | 2e-4 | -0.0084 | -0.0143 | 0.00454 | 0.00385 | 64.8 | 90.6 |
+| 5 | 3e-4 | -0.0169 | -0.0253 | 0.00434 | 0.00439 | 70.8 | 98.9 |
+| 5 | 1e-3 | -0.0820 | -0.1047 | 0.01176 | 0.01123 | 93.8 | 116.0 |
+| 7 | 1e-12 | 0.0031 | 0.0033 | 0.00306 | 0.00329 | 59.8 | 57.7 |
+| 7 | 3e-4 | -0.0225 | -0.0344 | 0.00305 | 0.00504 | 85.3 | 131.6 |
+
+The fixed gradient reaches a lower F in all four pairs with entropy on. With it
+off (W=1e-12) the runs of the two builds overlap. At 7 beams and W=3e-4 it
+reaches the lower F with a *higher* KL: it now trades dose fit for entropy as F asks, which
+the old one did not manage to do.
+
+Even the old-gradient build gives lower KL than July (0.0037 against 0.0056 at 5
+beams, W=1e-12), so something else changed since then. The cause was not
+investigated. Do not compare these numbers with the July ones.
+
+### Not rerun
+
+- The sigmoid height sweep. It ran at W=1e-12, where the sign matters less, but
+  it is still old-gradient data.
+- The softmax form.
+
+### Method
+
+`Brimstone_src.sln`, Release x64, VS 18, at `a2abea5` (the same
+C++ sources as the merged PR #66); 8 runs in parallel. The
+July driver needs the real mouse and keyboard, so these runs used one that sends
+window messages only. It takes its prescriptions from
+`automate_brimstone_ui.py`, and the values were read back from the toolbar in
+every run but the pilot. `BRIMSTONE_LEGACY_PLANAR=1` was set to skip the web planar view.
+The driver is not committed. The added 7-beam runs used a later build of `main`
+(`ad8da57`) with a temporary, uncommitted DVH dump.
+
+```
+fixed 5 beams  W=1e-12   free_energy=0.003473148395  kl=0.003473148448  entropy=52.39129025
+fixed 5 beams  W=1e-12   free_energy=0.003671752081  kl=0.003671752133  entropy=52.16389479
+fixed 5 beams  W=1e-12   free_energy=0.00358213215  kl=0.003582132202  entropy=52.20990971
+fixed 5 beams  W=1e-6    free_energy=0.003315541977  kl=0.003368583081  entropy=53.04110441
+fixed 5 beams  W=3e-6    free_energy=0.002976010375  kl=0.003137476673  entropy=53.82209927
+fixed 5 beams  W=1e-5    free_energy=0.002284591328  kl=0.002813922862  entropy=52.93315348
+fixed 5 beams  W=3e-5    free_energy=0.00127259873  kl=0.003170012753  entropy=63.24713411
+fixed 5 beams  W=1e-4    free_energy=-0.004731112152  kl=0.003158271308  entropy=78.8938346
+fixed 5 beams  W=1.5e-4  free_energy=-0.009335914826  kl=0.003543269858  entropy=85.86123122
+fixed 5 beams  W=1.5e-4  free_energy=-0.009347340238  kl=0.003477730083  entropy=85.5004688
+fixed 5 beams  W=2e-4    free_energy=-0.01432356394  kl=0.003824847299  entropy=90.74205618
+fixed 5 beams  W=2e-4    free_energy=-0.01422456627  kl=0.003873375805  entropy=90.48971036
+fixed 5 beams  W=2.5e-4  free_energy=-0.02010127523  kl=0.004316155028  entropy=97.66972102
+fixed 5 beams  W=2.5e-4  free_energy=-0.01983018974  kl=0.004471156025  entropy=97.20538306
+fixed 5 beams  W=3e-4    free_energy=-0.02528770389  kl=0.004388745994  entropy=98.92149962
+fixed 5 beams  W=1e-3    free_energy=-0.1047428907  kl=0.01122848357  entropy=115.9713743
+fixed 5 beams  W=3e-3    free_energy=-0.3466103549  kl=0.02451392909  entropy=123.7080947
+fixed 7 beams  W=1e-12   free_energy=0.002604511341  kl=0.002604511402  entropy=60.51389097
+fixed 7 beams  W=2e-4    free_energy=-0.02081663718  kl=0.00321334009  entropy=120.1498863
+fixed 7 beams  W=3e-4    free_energy=-0.03442900098  kl=0.005042914524  entropy=131.5730517
+old   5 beams  W=1e-12   free_energy=0.003817211083  kl=0.003817211134  entropy=50.45942878
+old   5 beams  W=1e-12   free_energy=0.00361187783  kl=0.003611877882  entropy=51.9378444
+old   5 beams  W=2e-4    free_energy=-0.008423800952  kl=0.004538746556  entropy=64.81273754
+old   5 beams  W=3e-4    free_energy=-0.01690417946  kl=0.004343994495  entropy=70.82724652
+old   5 beams  W=1e-3    free_energy=-0.08203816773  kl=0.01175742425  entropy=93.79559198
+old   7 beams  W=1e-12   free_energy=0.003055296128  kl=0.003055296188  entropy=59.81881771
+old   7 beams  W=3e-4    free_energy=-0.02253077909  kl=0.003048354587  entropy=85.26377893
+
+# added later the same day, 7 beams
+fixed 7 beams  W=1e-12   free_energy=0.00399347869  kl=0.003993478746  entropy=56.25036853
+fixed 7 beams  W=1e-12   free_energy=0.003281374159  kl=0.003281374216  entropy=56.32004885
+fixed 7 beams  W=5e-5    free_energy=-0.002936662904  kl=0.001552684066  entropy=89.78693941
+fixed 7 beams  W=5e-5    free_energy=-0.002906804305  kl=0.001589356797  entropy=89.92322204
+fixed 7 beams  W=1e-4    free_energy=-0.008413093846  kl=0.0023081529  entropy=107.2124675
+fixed 7 beams  W=1e-4    free_energy=-0.008498006928  kl=0.002385265443  entropy=108.8327237
+fixed 7 beams  W=2e-4    free_energy=-0.02080328343  kl=0.003182917103  entropy=119.9310027
+fixed 7 beams  W=2e-4    free_energy=-0.02088343445  kl=0.003286846402  entropy=120.8514043
+```
+
+---
+
+# July 2026 sweeps (old gradient)
+
+Everything from here on was measured with the wrong-signed KL gradient. It is
+kept as a record. Do not pick a W from it.
 
 ## Objective under test
 
@@ -74,6 +232,8 @@ fix and should be considered void.
 
 ## Results, 5 beams
 
+> Old gradient. Superseded by the 2026-12-28 rerun at the top.
+
 Baseline is W=1e-12: small enough to be inert (`w*H ~ 4e-11`) but non-zero, so
 the entropy block still runs and reports `H`. At exactly W=0 the block is
 skipped (`Prescription.cpp:406`) and `H` reads 0.
@@ -111,6 +271,8 @@ The knee is not pinned precisely; 1e-4 to 3e-4 is unexplored and the true
 optimum may be nearer 2e-4.
 
 ### Filling the 1e-4 -> 3e-4 gap (2026-07-23): knee is at ~2e-4
+
+> Old gradient. Superseded by the 2026-12-28 rerun at the top.
 
 Fresh `x64/Release/Brimstone.exe` (rebuilt 2026-07-23 17:05 from this branch),
 5 beams, `BRIMSTONE_ENTROPY_SEPARABLE=1`, `BRIMSTONE_DETERMINISTIC=1`. The 1e-4
@@ -181,6 +343,8 @@ objective that looks entropy-dominated by value can still be entirely KL-driven.
 
 ## Results, 7 beams
 
+> Old gradient. Superseded by the 2026-12-28 rerun at the top.
+
 KL is not comparable across beam counts, so this is a self-contained pair.
 
 `H_max = 273 * ln2 = 189.2`
@@ -231,6 +395,8 @@ Two side observations:
    parameterization with the variance normalization.
 
 ## Sigmoid height sweep (supersedes the W thread)
+
+> Old gradient, and not rerun. Treat the optimum at 0.2 as unconfirmed.
 
 7 beams, W=1e-12 (regularizer off), separable, **new binary** (see caveat below).
 Height is `BRIMSTONE_SIGMOID_SCALE`, the transform amplitude

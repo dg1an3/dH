@@ -3,7 +3,7 @@
 #include "stdafx.h"
 #include <VOITerm.h>
 
-#include <UtilMacros.h>
+#include <utilmacros.h>
 #include <Structure.h>
 
 namespace dH

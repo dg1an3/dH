@@ -1,6 +1,6 @@
 // Copyright (C) 2nd Messenger Systems - U. S. Patent 7,369,645
 // $Id: HistogramGradient.cpp 619 2009-03-01 17:43:35Z dglane001 $
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "HistogramGradient.h"
 #include <SigmoidParams.h>
 #include <itkResampleImageFilter.h>

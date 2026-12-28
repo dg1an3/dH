@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "PlanXmlFile.h"
 
 #include <itksys/SystemTools.hxx>
@@ -27,6 +27,8 @@ const char *
 		if (itksys::SystemTools::Strucmp((*currentAttribute),name))
 			return (*currentAttribute);
 	}
+
+	return NULL;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -43,7 +45,7 @@ void
 		assert(!m_pCurrentBeam.IsNull());
 		const char *strPosition = FindAttributeValue(atts, "position");
 		sscanf_s(strPosition, "%lf\\%lf", 
-			m_currentBeamletPosition[0], m_currentBeamletPosition[1]);
+			&m_currentBeamletPosition[0], &m_currentBeamletPosition[1]);
 	}
 	else if (itksys::SystemTools::Strucmp(name, "TARGET") == 0)
 	{
@@ -187,7 +189,7 @@ int
 			const char *strExtension = "dcm";
 			char strDoseFilePath[128];
 			sprintf_s(strDoseFilePath, sizeof(strDoseFilePath),
-				"%s\\total_plan_dose.%s", m_strPlanDataPath, strExtension);
+				"%s" PATH_SEPARATOR "total_plan_dose.%s", m_strPlanDataPath.c_str(), strExtension);
 			XMLWriterBase<Plan>::WriteCharacterData(strDoseFilePath, m_output);
 
 		WriteEndElement("PlanDose");
@@ -202,6 +204,8 @@ int
 		WriteDVHs(m_InputObject);
 
 	WriteEndElement("Plan");
+
+	return TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -255,7 +259,7 @@ void
 	const char *strExtension = "dcm";
 	char strIntensityMapFilePath[128];
 	sprintf_s(strIntensityMapFilePath, sizeof(strIntensityMapFilePath),
-		"%s\\beam_%i\\intensity_map.%s", m_strPlanDataPath, nBeam, strExtension);
+		"%s" PATH_SEPARATOR "beam_%i" PATH_SEPARATOR "intensity_map.%s", m_strPlanDataPath.c_str(), nBeam, strExtension);
 
 	WriteElement("IntensityMap", strIntensityMapFilePath);
 
@@ -280,7 +284,7 @@ void
 	const char *strExtension = "dcm";
 	char strBeamletFilePath[128];
 	sprintf_s(strBeamletFilePath, sizeof(strBeamletFilePath),
-		"%s\\beam_%i\\beamlet_%i.%s", m_strPlanDataPath, nBeam, nBeamlet, strExtension);
+		"%s" PATH_SEPARATOR "beam_%i" PATH_SEPARATOR "beamlet_%i.%s", m_strPlanDataPath.c_str(), nBeam, nBeamlet, strExtension);
 	XMLWriterBase<Plan>::WriteCharacterData(strBeamletFilePath, m_output);
 
 	WriteEndElement("Beamlet");

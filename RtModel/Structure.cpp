@@ -12,6 +12,10 @@
 #include <Structure.h>
 #include <Series.h>
 
+#ifndef _WIN32
+#include <PolygonRaster.h>
+#endif
+
 namespace dH
 {
 
@@ -188,6 +192,8 @@ VolumeReal *
 
 typedef itk::PolygonSpatialObject<2> PolygonType;
 
+#ifdef _WIN32
+
 ///////////////////////////////////////////////////////////////////////////////
 // CreateRegion
 // 
@@ -265,6 +271,49 @@ void CreateRegionForPolygonSpatialObject(const std::vector<PolygonType *>& arrPo
 	bitmap.DeleteObject();
 
 }	
+
+#else
+
+///////////////////////////////////////////////////////////////////////////////
+// CreateRegion
+// 
+// Creates a region (bit mask) from a polygon, without GDI
+///////////////////////////////////////////////////////////////////////////////
+template<class VOXEL_TYPE>
+void CreateRegionForPolygonSpatialObject(const std::vector<PolygonType *>& arrPolygons,
+				  itk::Image<VOXEL_TYPE,3> *pRegion, int nSlice)
+{
+	const int nWidth = (int) pRegion->GetBufferedRegion().GetSize()[0];
+	const int nHeight = (int) pRegion->GetBufferedRegion().GetSize()[1];
+	std::vector<unsigned char> arrMask((size_t) nWidth * nHeight, 0);
+
+	itk::Point<REAL,3> vOrigin = pRegion->GetOrigin();
+	itk::Vector<REAL,3> vSpacing = pRegion->GetSpacing();
+	for (PolygonType *pPolygon : arrPolygons)
+	{
+		std::vector<RasterPoint> arrPoints(pPolygon->GetNumberOfPoints());
+		for (size_t nAt = 0; nAt < arrPoints.size(); nAt++)
+		{
+			// truncates toward zero, as the assignment to CPoint does
+			const itk::Point<double,2> vPos =
+				pPolygon->GetPoint((IdentifierType) nAt)->GetPositionInObjectSpace();
+			arrPoints[nAt].x = (int) ((vPos[0] - vOrigin[0]) / vSpacing[0]);
+			arrPoints[nAt].y = (int) ((vPos[1] - vOrigin[1]) / vSpacing[1]);
+		}
+		RasterizePolygon(arrPoints, nWidth, nHeight, arrMask);
+	}
+
+	// DON'T CLEAR REGION HERE -- this is called multiple times
+	VOXEL_TYPE *pSlice = pRegion->GetBufferPointer()
+		+ (size_t) nSlice * nWidth * nHeight;
+	for (size_t nAt = 0; nAt < arrMask.size(); nAt++)
+	{
+		if (arrMask[nAt])
+			pSlice[nAt] = (VOXEL_TYPE) 1.0;
+	}
+}
+
+#endif	// _WIN32
 
 ///////////////////////////////////////////////////////////////////////////////
 void 

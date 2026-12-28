@@ -422,22 +422,27 @@ REAL
 					&arrCalc_dGPDF[0], &m_v_dx_Target_div_Calc[0], nFinalSize);
 				::ippsSum_64f(&m_v_dVol_Target[0], nFinalSize, &(*pvGrad)[nAt_dVol]);
 
+				// d/dc of t * log(t / c) is negative
+				(*pvGrad)[nAt_dVol] *= R(-1.0);
+
 #else
 				for (int nAtBin = 0; nAtBin < __max(targetGPDF.GetDim(), arrCalc_dGPDF.GetDim()); nAtBin++)
 				{
 					if (nAtBin < calcGPDF.GetDim() && nAtBin < targetGPDF.GetDim())
 					{
-						(*pvGrad)[nAt_dVol] += 
+						// d/dc of t * log(t / c) is negative
+						(*pvGrad)[nAt_dVol] -= 
 							targetGPDF[nAtBin] 
-							* arrCalc_dGPDF[nAtBin]	// don't forget negate
+							* arrCalc_dGPDF[nAtBin]
 							* (targetGPDF[nAtBin] / ((calcGPDF[nAtBin] + EPS) * (calcGPDF[nAtBin] + EPS)))
 							/ (targetGPDF[nAtBin] / (calcGPDF[nAtBin] + EPS) + EPS);
 					}
 					else if (nAtBin < arrCalc_dGPDF.GetDim() && nAtBin < targetGPDF.GetDim())
 					{
-						(*pvGrad)[nAt_dVol] += 
+						// d/dc of t * log(t / c) is negative
+						(*pvGrad)[nAt_dVol] -= 
 							targetGPDF[nAtBin] 
-							* arrCalc_dGPDF[nAtBin]	// don't forget negate
+							* arrCalc_dGPDF[nAtBin]
 							* (targetGPDF[nAtBin] / ((EPS) * (EPS)))
 							/ (targetGPDF[nAtBin] / (EPS) + EPS);
 					} 

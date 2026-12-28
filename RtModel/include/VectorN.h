@@ -60,7 +60,7 @@ public:
 	CVectorN& operator=(const CVectorN& vFrom);
 	CVectorN& operator=(const vnl_vector<TYPE>& vFrom)
 	{
-		::CopyElements<TYPE>(&(*this)[0], &vFrom[0], GetDim());
+		CopyValues<TYPE>(&(*this)[0], &vFrom[0], GetDim());
 		return (*this);
 	}
 
