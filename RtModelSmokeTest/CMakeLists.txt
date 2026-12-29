@@ -19,6 +19,8 @@ if(DH_IPP_FOUND AND IPP_BIN_DIR)
     file(GLOB _ipp_dlls "${IPP_BIN_DIR}/ipps*.dll" "${IPP_BIN_DIR}/ippcore*.dll")
 endif()
 add_custom_target(test_runtime_files
+    # this can run before anything has been linked into the directory
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:conv_smoke_test>
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_kernels} ${_ipp_dlls}
         $<TARGET_FILE_DIR:conv_smoke_test>
     COMMENT "Deploying kernel files for the RtModel tests"
