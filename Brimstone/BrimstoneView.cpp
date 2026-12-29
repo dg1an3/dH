@@ -289,6 +289,14 @@ void CBrimstoneView::OnDvhMessage(const std::wstring & msg)
 		return;
 	const CString cmd = tok[0];
 
+	// only the colors can be changed while the optimizer is using the prescription.
+	//	(The page is locked then, so this is for an edit that was already on its way.)
+	if (pDoc->m_bOptimizerRunning && cmd != _T("color"))
+	{
+		SendStructuresToDvh();
+		return;
+	}
+
 	dH::Series *pSeries = pDoc->m_pSeries;
 	const int nStructs = pSeries->GetStructureCount();
 
@@ -920,14 +928,28 @@ void
 		// clear the WebView2 convergence chart
 		m_webChart.ExecScript(_T("resetChart()"));
 
+		SetOptimizerRunning(true);
 		m_pOptThread->PostThreadMessage(WM_OPTIMIZER_START, 0, 0);
-		m_bOptimizerRun = true;
-		GetDocument()->m_bOptimizerRunning = true;
 	}
 	else
 	{
 		m_pOptThread->PostThreadMessage(WM_OPTIMIZER_STOP, 0, 0);
 	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
+void 
+	CBrimstoneView::SetOptimizerRunning(bool bRunning)
+	// sets the flags, and stops the prescription being edited meanwhile
+{
+	m_bOptimizerRun = bRunning;
+	GetDocument()->m_bOptimizerRunning = bRunning;
+
+	CMainFrame *pFrame = DYNAMIC_DOWNCAST(CMainFrame, GetParentFrame());
+	if (pFrame != NULL)
+		pFrame->UpdatePrescriptionControls();
+
+	m_webDVH.ExecScript(bRunning ? _T("setLocked(true)") : _T("setLocked(false)"));
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1006,8 +1028,7 @@ LRESULT
 		RedrawWindow(NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
 	}
 
-	m_bOptimizerRun = false;
-	GetDocument()->m_bOptimizerRunning = false;
+	SetOptimizerRunning(false);
 
 	// Sweep instrumentation: when BRIMSTONE_OBJECTIVE_FILE is set (e.g. by the
 	//	isocenter-sweep driver), write the final level-0 objective value to that

@@ -22,6 +22,9 @@ public:
 	// call when the document's structures have been replaced
 	void ResetStructures() { m_wndPrescToolBar.ResetStructures(); }
 
+	// call when the optimizer starts or finishes
+	void UpdatePrescriptionControls() { m_wndPrescToolBar.UpdateControls(); }
+
 // Overrides
 	// ClassWizard generated virtual function overrides
 	//{{AFX_VIRTUAL(CMainFrame)

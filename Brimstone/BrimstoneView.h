@@ -124,6 +124,9 @@ protected:
 	// flag when optimizer should continue running
 	bool m_bOptimizerRun;
 
+	// sets the flags, and stops the prescription being edited meanwhile
+	void SetOptimizerRunning(bool bRunning);
+
 // Generated message map functions
 public:
 	//{{AFX_MSG(CBrimstoneView)

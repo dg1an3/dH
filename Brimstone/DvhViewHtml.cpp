@@ -23,6 +23,7 @@ const wchar_t* g_dvhViewHtml = LR"HTML(<!doctype html>
   .cName{flex:2 1 0 !important}
   .row{display:flex;align-items:center;gap:4px;padding:3px 6px;cursor:grab;
     border-bottom:1px solid #1e1e26}
+  .locked .row{cursor:default}
   .row:hover{background:#1c1c24}
   .row.drag{opacity:.4}
   .row .sw{width:12px;height:12px;border-radius:2px;flex:0 0 auto;cursor:pointer;border:1px solid #000}
@@ -55,11 +56,12 @@ const wchar_t* g_dvhViewHtml = LR"HTML(<!doctype html>
   // ---------- structure editor ----------
   var structs={};       // id -> {id,name,color,type,min,max,weight,priority}
   var dragId=null;
+  var locked=false;     // while the optimizer is using the prescription
 
   function fmt(v){ return (v==null||isNaN(v))?'':(+v).toFixed(2); }
 
   function makeRow(s){
-    var row=document.createElement('div'); row.className='row'; row.draggable=true; row.dataset.id=s.id;
+    var row=document.createElement('div'); row.className='row'; row.draggable=!locked; row.dataset.id=s.id;
     var sw=document.createElement('div'); sw.className='sw'; sw.style.background=s.color;
     sw.title='color'; sw.onclick=function(e){e.stopPropagation(); pickColor(s.id, s.color);};
     var nm=document.createElement('div'); nm.className='nm'; nm.textContent=s.name; nm.title=s.name;
@@ -69,6 +71,7 @@ const wchar_t* g_dvhViewHtml = LR"HTML(<!doctype html>
     mn.onchange=function(){ commitInterval(s.id, mn.value, mx.value); };
     mx.onchange=function(){ commitInterval(s.id, mn.value, mx.value); };
     wt.onchange=function(){ post('weight|'+s.id+'|'+(parseFloat(wt.value)||0)); };
+    mn.disabled=mx.disabled=wt.disabled=locked;
     // None list has no numeric fields
     if(s.type===0){ mn.classList.add('hidecol'); mx.classList.add('hidecol'); wt.classList.add('hidecol'); }
     row.appendChild(sw); row.appendChild(nm); row.appendChild(mn); row.appendChild(mx); row.appendChild(wt);
@@ -121,6 +124,10 @@ const wchar_t* g_dvhViewHtml = LR"HTML(<!doctype html>
       post('order|'+order.join(','));
     });
   });
+
+  window.setLocked=function(b){
+    locked=b; document.body.classList.toggle('locked',b); dragId=null; rebuild();
+  };
 
   window.setStructures=function(arr){
     structs={}; (arr||[]).forEach(function(s){ structs[s.id]=s; }); rebuild();

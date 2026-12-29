@@ -73,6 +73,14 @@ dH::VOITerm *
 
 }	// CPrescriptionToolbar::GetSelectedPresc
 
+/////////////////////////////////////////////////////////////////////////////
+bool 
+	CPrescriptionToolbar::IsOptimizerRunning()
+{
+	return GetDocument() != NULL && GetDocument()->m_bOptimizerRunning;
+
+}	// CPrescriptionToolbar::IsOptimizerRunning
+
 
 /////////////////////////////////////////////////////////////////////////////
 void 
@@ -270,6 +278,14 @@ void
 		return;
 	}
 
+	// NOTE: this is also called when a structure is selected
+	if (IsOptimizerRunning())
+	{
+		m_cbStructType.SetCurSel((int) pStruct->GetType());
+		UpdateControls();
+		return;
+	}
+
 	// set structure type
 	if (pStruct->GetType() != (dH::Structure::StructType) m_cbStructType.GetCurSel())
 	{
@@ -318,16 +334,35 @@ void
 	}
 #endif
 
-	// make sure histogram enabled
-	m_btnHistogram.EnableWindow(dH::Structure::eNONE == pStruct->GetType());
+	UpdateControls();
 
-	// set prescription control options
-	m_editWeight.EnableWindow(dH::Structure::eNONE != pStruct->GetType());
+}	// CPrescriptionToolbar::OnPrescriptionChange
+
+/////////////////////////////////////////////////////////////////////////////
+void 
+	CPrescriptionToolbar::UpdateControls()
+	// enables or disables the controls that change the prescription
+{
+	const bool bCanEdit = !IsOptimizerRunning();
+	m_cbStructType.EnableWindow(bCanEdit);
+	m_editPrio.EnableWindow(bCanEdit);
+	m_btnEditInterval.EnableWindow(bCanEdit);
+	m_editDose1.EnableWindow(bCanEdit);
+	m_editDose2.EnableWindow(bCanEdit);
+
+	dH::Structure *pStruct = GetSelectedStruct();
+	const bool bHasType = NULL != pStruct && dH::Structure::eNONE != pStruct->GetType();
+
+	// (these are also enabled initially, when there is no structure)
+	m_editWeight.EnableWindow(bCanEdit && (NULL == pStruct || bHasType));
+
+	// make sure histogram enabled
+	m_btnHistogram.EnableWindow(!bHasType);
 
 	// set dose edit windows
 	if (m_btnEditInterval.GetCheck() == 1)
 	{
-		if (dH::Structure::eNONE != pStruct->GetType())
+		if (bHasType)
 		{
 			m_editDose1.SetReadOnly(0);
 			m_editDose2.SetReadOnly(0);
@@ -339,13 +374,18 @@ void
 		m_editDose2.SetReadOnly(1);
 	}
 
-}	// CPrescriptionToolbar::OnPrescriptionChange
+}	// CPrescriptionToolbar::UpdateControls
 
 /////////////////////////////////////////////////////////////////////////////
 void 
 	CPrescriptionToolbar::OnEnChangePrioEdit()
 {
 #ifdef USE_RTOPT
+	if (IsOptimizerRunning())
+	{
+		return;
+	}
+
 	dH::VOITerm *pVOIT = GetSelectedPresc();
 	if (NULL == pVOIT)
 	{
@@ -371,6 +411,11 @@ void
 	CPrescriptionToolbar::OnBnClickedBtnSetinterval()
 {
 #ifdef USE_RTOPT
+	if (IsOptimizerRunning())
+	{
+		return;
+	}
+
 	if (m_btnEditInterval.GetCheck() == 1)
 	{
 		if (dH::Structure::eNONE != GetSelectedStruct()->GetType())
@@ -424,6 +469,11 @@ void
 void CPrescriptionToolbar::OnEnChangeStructweight()
 {
 #ifdef USE_RTOPT
+	if (IsOptimizerRunning())
+	{
+		return;
+	}
+
 	// get term, if one is selected
 	dH::VOITerm *pVOIT = GetSelectedPresc();
 	if (NULL != pVOIT)
