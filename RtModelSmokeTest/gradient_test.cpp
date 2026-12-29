@@ -16,9 +16,9 @@
 
 #include "phantom_plan.h"
 
-int main()
+// returns the number of failures
+int checkGradient(PhantomPlan& phantom, const char* when)
 {
-    PhantomPlan phantom;
     dH::Prescription* presc = phantom.optimizer->GetPrescription(0);
     presc->UpdateHistogramRegions();
 
@@ -53,10 +53,38 @@ int main()
         const double ratio = std::sqrt(analytic2 / numeric2);
         const bool ok = slopeVariance ? cosine > 0.0
             : cosine > 0.95 && std::fabs(ratio - 1.0) < 0.05;
-        std::printf("%s slope variance %s: cosine %.4f, |analytic|/|numeric| %.4f\n",
-            ok ? "PASS" : "FAIL", slopeVariance ? "on " : "off", cosine, ratio);
+        std::printf("%s %s, slope variance %s: cosine %.4f, |analytic|/|numeric| %.4f\n",
+            ok ? "PASS" : "FAIL", when, slopeVariance ? "on " : "off", cosine, ratio);
         failures += ok ? 0 : 1;
     }
     std::fflush(stdout);
+    return failures;
+}
+
+int main()
+{
+    PhantomPlan phantom;
+    int failures = checkGradient(phantom, "as planned");
+
+    // the gradient has to follow the regions when they change after the
+    // prescription was set up: move the target 20 mm, over part of the organ ...
+    for (int c = 0; c < phantom.target->GetContourCount(); ++c)
+    {
+        dH::Structure::PolygonType* poly = phantom.target->GetContour(c);
+        for (unsigned int v = 0; v < poly->GetNumberOfPoints(); ++v)
+        {
+            auto* point = const_cast<itk::SpatialObjectPoint<2>*>(poly->GetPoint(v));
+            dH::Structure::PolygonType::PointType pos = point->GetPositionInObjectSpace();
+            pos[0] += 20.0;
+            point->SetPositionInObjectSpace(pos);
+        }
+    }
+    phantom.target->ContoursChanged();
+    failures += checkGradient(phantom, "contour moved");
+
+    // ... and exclude the target from the organ
+    phantom.oar->SetPriority(2);
+    failures += checkGradient(phantom, "priority changed");
+
     return failures == 0 ? 0 : 1;
 }

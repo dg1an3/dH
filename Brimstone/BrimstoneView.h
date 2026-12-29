@@ -64,6 +64,9 @@ public:
 	void AddHistogram(dH::Structure * pStruct);
 	void RemoveHistogram(dH::Structure * pStruct);
 
+	// called when a structure's contours have been edited
+	void OnContoursChanged(dH::Structure * pStruct);
+
 	// add new structure term
 	void AddStructTerm(dH::VOITerm * pVOIT);
 

@@ -80,6 +80,24 @@ Structure::AddContour(Structure::PolygonType::Pointer pPoly, REAL refDist)
 	// adds a new contour to the structure
 {
 	m_arrContours.insert(std::make_pair(refDist, pPoly));
+	ContoursChanged();
+}
+
+///////////////////////////////////////////////////////////////////////////////
+void 
+	Structure::ContoursChanged()
+	// flags the regions to be recalculated
+{
+	m_bRecalcRegion = true;
+
+	// other structures may exclude this one's region
+	if (GetSeries() != NULL)
+	{
+		for (int nAt = 0; nAt < GetSeries()->GetStructureCount(); nAt++)
+		{
+			GetSeries()->GetStructureAt(nAt)->m_bRecalcRegion = true;
+		}
+	}
 }
 
 
@@ -135,7 +153,8 @@ void
 		}
 	}
 
-	// update the pyramid
+	// update the pyramid, which can't tell that the voxels were changed directly
+	m_pRegion0->Modified();
 	m_pPyramid->Update();
 
 	m_bRecalcRegion = false;
@@ -346,10 +365,7 @@ void
 	m_Priority = nPriority;
 
 	// set flags to recalc region
-	for (int nAt = 0; nAt < GetSeries()->GetStructureCount(); nAt++)
-	{
-		GetSeries()->GetStructureAt(nAt)->m_bRecalcRegion = true;
-	}
+	ContoursChanged();
 }
 
 

@@ -127,6 +127,26 @@ void
 
 /////////////////////////////////////////////////////////////////////////////
 void 
+	CBrimstoneView::OnContoursChanged(dH::Structure * pStruct)
+	// updates the regions, DVHs, and display after an edit
+{
+	pStruct->ContoursChanged();
+
+	// sets the new region on each existing histogram -- not just this structure's,
+	//	because others may exclude its region
+	CBrimstoneDoc *pDoc = GetDocument();
+	for (int nAt = 0; nAt < pDoc->m_pSeries->GetStructureCount(); nAt++)
+	{
+		pDoc->m_pPlan->GetHistogram(pDoc->m_pSeries->GetStructureAt(nAt), false);
+	}
+
+	SendContoursToPlanar();
+	SendDvhCurvesToDvh();
+	RedrawWindow(NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+void 
 	CBrimstoneView::AddStructTerm(dH::VOITerm * pVOIT)
 	// add new structure term
 {

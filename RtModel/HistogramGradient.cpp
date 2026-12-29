@@ -90,25 +90,7 @@ int
 		// rotate region
 		m_groupVolRegion[nGroup] = VolumeReal::New();
 		ConformTo<VOXEL_REAL,3>(p_dVolume, m_groupVolRegion[nGroup]);
-		m_groupVolRegion[nGroup]->FillBuffer(0.0);
-		//Resample(GetRegion(), m_groupVolRegion[nGroup], TRUE);
-		//Resample3D(GetRegion(), m_groupVolRegion[nGroup], TRUE);
-		itk::ResampleImageFilter<VolumeReal, VolumeReal>::Pointer resampler = 
-			itk::ResampleImageFilter<VolumeReal, VolumeReal>::New();
-		resampler->SetInput(GetRegion());
-
-		typedef itk::AffineTransform<REAL, 3> TransformType;
-		TransformType::Pointer transform = TransformType::New();
-		transform->SetIdentity();
-		resampler->SetTransform(transform);
-
-		typedef itk::LinearInterpolateImageFunction<VolumeReal, REAL> InterpolatorType;
-		InterpolatorType::Pointer interpolator = InterpolatorType::New();
-		resampler->SetInterpolator( interpolator );
-
-		resampler->SetOutputParametersFromImage(m_groupVolRegion[nGroup]);
-		resampler->Update();
-		CopyImage<VOXEL_REAL, 3>(resampler->GetOutput(), m_groupVolRegion[nGroup]);
+		CalcGroupRegion(nGroup);
 	}
 
 	// set flag for computing bins for new dVolume
@@ -129,6 +111,55 @@ int
 	return nNewVolumeIndex;
 
 }	// CHistogramWithGradient::Add_dVolume
+
+//////////////////////////////////////////////////////////////////////
+void 
+	CHistogramWithGradient::CalcGroupRegion(int nGroup)
+	// resamples the region for a group (whose volume is already conformed)
+{
+	m_groupVolRegion[nGroup]->FillBuffer(0.0);
+	//Resample(GetRegion(), m_groupVolRegion[nGroup], TRUE);
+	//Resample3D(GetRegion(), m_groupVolRegion[nGroup], TRUE);
+	itk::ResampleImageFilter<VolumeReal, VolumeReal>::Pointer resampler = 
+		itk::ResampleImageFilter<VolumeReal, VolumeReal>::New();
+	resampler->SetInput(GetRegion());
+
+	typedef itk::AffineTransform<REAL, 3> TransformType;
+	TransformType::Pointer transform = TransformType::New();
+	transform->SetIdentity();
+	resampler->SetTransform(transform);
+
+	typedef itk::LinearInterpolateImageFunction<VolumeReal, REAL> InterpolatorType;
+	InterpolatorType::Pointer interpolator = InterpolatorType::New();
+	resampler->SetInterpolator( interpolator );
+
+	resampler->SetOutputParametersFromImage(m_groupVolRegion[nGroup]);
+	resampler->Update();
+	CopyImage<VOXEL_REAL, 3>(resampler->GetOutput(), m_groupVolRegion[nGroup]);
+
+}	// CHistogramWithGradient::CalcGroupRegion
+
+//////////////////////////////////////////////////////////////////////
+void 
+	CHistogramWithGradient::OnRegionChanged()
+	// called when region updated -- the partials have to use the new one as well
+{
+	CHistogram::OnRegionChanged();
+
+	for (int nGroup = 0; nGroup < (int) m_groupVolRegion.size(); nGroup++)
+	{
+		if (m_groupVolRegion[nGroup].IsNotNull() && GetRegion() != NULL)
+		{
+			CalcGroupRegion(nGroup);
+		}
+	}
+
+	for (int nAt = 0; nAt < (int) m_arr_bRecompute_dBins.size(); nAt++)
+	{
+		m_arr_bRecompute_dBins[nAt] = true;
+	}
+
+}	// CHistogramWithGradient::OnRegionChanged
 
 
 //////////////////////////////////////////////////////////////////////

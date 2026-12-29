@@ -81,7 +81,7 @@ public:
 	void OnVolumeChange(); // CObservableEvent *pSource, void *);
 
 	// called when region updated
-	void OnRegionChanged(); // CObservableEvent * pEvt, void * pParam);
+	virtual void OnRegionChanged(); // CObservableEvent * pEvt, void * pParam);
 
 protected:
 
