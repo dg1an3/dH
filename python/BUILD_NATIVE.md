@@ -14,7 +14,7 @@ NumPy/SciPy. The binding source is [`rtmodel_bindings.cpp`](rtmodel_bindings.cpp
 
 The module is a target of the root CMake project and links the `RtModel`
 target directly, so ITK/VNL/IPP/MFC settings come from one place
-(`RtModel/CMakeLists.txt`) instead of being restated here.
+(`src/RtModel/CMakeLists.txt`) instead of being restated here.
 
 Prerequisites: Visual Studio 2022 with C++ and MFC, CMake 3.21+, vcpkg with
 `itk`, `vxl`, `dcmtk`, `webview2` installed for `x64-windows` (see

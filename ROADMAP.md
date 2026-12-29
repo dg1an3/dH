@@ -53,15 +53,15 @@ tail:
   `python/setup.py` is a third description of the same link line, reading
   paths from environment variables. `BUILD_NATIVE.md` documents the
   two-step "msbuild RtModel, then pip install" dance this causes.
-- **`WarpTps/`** has its own modern CMake tree (C++17, vcpkg manifest,
+- **`src/WarpTps/`** has its own modern CMake tree (C++17, vcpkg manifest,
   MFC option, output-dir layout). It is the pattern to copy.
 - **Legacy**: ten `.sln` files, about 70 `.vcproj` / `.dsp` / `.dsw` files
   across `RT_MODEL`, `OPTIMIZER_BASE`, `VecMat`, `MTL`, `FTL`, `GEOM_*`,
   `VSIM_*`, `XMLLogging`, `FieldCOM`, `DivFluence`, `PenBeamEdit`, and the
   `*_original` copies. None of them build with a current toolset and none
   are referenced by the live solution. `docs/REORGANIZATION_PLAN.md`
-  already proposes moving them under `foundation/` and `tools/`; it has not
-  been executed.
+  proposed moving them; they are now under `foundation/`, `tools/` and
+  `archive/`, and the live C++ projects under `src/`.
 - No CI. Nothing checks that the tree builds.
 - **A CMake tree already exists on a branch.** `copilot/add-cmake-support-to-projects`
   (open PR #46, started 2025-11, last touched 2026-07-23) carries a root
@@ -119,15 +119,15 @@ solution and drives every build:
 CMakeLists.txt                 project(dH), options, vcpkg toolchain, presets
 vcpkg.json                     itk, vxl, dcmtk, webview2, pybind11, (gtest)
 cmake/                         FindIPP.cmake, MFC helpers, deploy helpers
-RtModel/CMakeLists.txt         add_library(RtModel STATIC ...) + usage reqs
-Graph/CMakeLists.txt           add_library(Graph STATIC ...)
-Brimstone/CMakeLists.txt       add_executable(Brimstone WIN32 ...), MFC,
+src/RtModel/CMakeLists.txt     add_library(RtModel STATIC ...) + usage reqs
+src/Graph/CMakeLists.txt       add_library(Graph STATIC ...)
+src/Brimstone/CMakeLists.txt   add_executable(Brimstone WIN32 ...), MFC,
                                resources, post-build deploy of kernels,
                                webassets, IPP/WebView2 DLLs
 python/CMakeLists.txt          pybind11_add_module linking the RtModel target
                                (no second glob, no setup.py link line)
 tools/PenBeam_indens/          unchanged (Fortran, container)
-WarpTps/                       add_subdirectory, its CMake already exists
+src/WarpTps/                   add_subdirectory, its CMake already exists
 tests/                         RtModelSmokeTest and future unit tests as
                                CTest targets
 ```
@@ -159,9 +159,9 @@ CMake build produces an identical exe.
   kernel `.dat` files and `webassets/`, and `$<TARGET_RUNTIME_DLLS>` or
   vcpkg's applocal deploy for WebView2 and IPP DLLs.
 - **Repo layout** follows `docs/REORGANIZATION_PLAN.md` for the legacy
-  tail: `foundation/` and `tools/`, `*_original` copies deleted (they are
-  in git history), and a `legacy/README.md` explaining that the `.dsp`/
-  `.vcproj` files are kept for reference and do not build. Do the moves in
+  tail (done): `foundation/`, `tools/`, and `archive/`, which also keeps the
+  `*_original` copies. A README in each explains that the `.dsp`/`.vcproj`
+  files are kept for reference and do not build. Do the moves in
   the same PR series as the CMake work so the new tree never references
   the old locations.
 
@@ -176,8 +176,8 @@ CMake build produces an identical exe.
 3. Point `python/` at the `RtModel` target; delete the RtModel glob and
    the link logic in `setup.py`; update `BUILD_NATIVE.md` to a single
    `cmake --preset` command.
-4. Move the legacy directories per the reorganization plan; delete
-   `*_original`; delete the old `.sln`/`.vcxproj` files for the live
+4. Move the legacy directories per the reorganization plan (done; the
+   `*_original` copies went to `archive/`); delete the old `.sln`/`.vcxproj` files for the live
    targets.
 5. Add a GitHub Actions workflow: windows-latest, vcpkg cache, configure +
    build Release x64, run the smoke test. Without IPP at first.
@@ -185,9 +185,6 @@ CMake build produces an identical exe.
 
 ### Open questions
 
-- Whether to keep the `Brimstone_original` / `Graph_original` /
-  `VecMat_original` copies anywhere. Recommendation: delete; git history
-  has them and `docs/DEVELOPMENT_TIMELINE.md` records their role.
 - IPP replacement. The IPP calls are a small surface (`SphereConvolve`,
   resampling); an ITK or plain-loop fallback would remove the last
   non-vcpkg dependency and unlock a Linux `RtModel` for containers.
@@ -209,7 +206,7 @@ CMake build produces an identical exe.
 - `CBeam::IntensityMap` is `itk::Image<VOXEL_REAL, 1>`. Beamlets are the
   pencil beam shifted along one in-plane axis: 19 shifts per side at 4 mm
   spacing at the finest level, halved per pyramid level
-  (`RtModel/PlanPyramid.cpp:113`).
+  (`src/RtModel/PlanPyramid.cpp:113`).
 - Beams carry a gantry angle only (`Beam.h`): no couch angle, no cross-plane
   offset. Every plan is coplanar with a fan of beamlets in the axial plane.
 
@@ -259,15 +256,15 @@ CMake build produces an identical exe.
 
 ### What exists
 
-- `PenBeam_indens/code/*.for` is the 1988 Wisconsin (Rock Mackie) pencil
+- `tools/PenBeam_indens/code/*.for` is the 1988 Wisconsin (Rock Mackie) pencil
   beam code: `ray_trace_set_up`, `mydiv_fluence_calc` (TERMA),
   `mynew_sphere_convolve` (spherical superposition/convolution),
   `energy_lookup` / `interp_energy` (kernel), `myformat_write` (output).
-  `docs/DEVELOPMENT_TIMELINE.md` records that `DivFluence/OrigDivFluence.cpp`,
+  `docs/DEVELOPMENT_TIMELINE.md` records that `tools/DivFluence/OrigDivFluence.cpp`,
   `BeamDoseCalc`, and `SphereConvolve` are translations of it, so it is the
   reference implementation for the C++ dose path.
-- A container build already exists: `PenBeam_indens/Dockerfile` (gcc:11 +
-  gfortran builder, debian-slim runtime), `PenBeam_indens/Makefile`, and the
+- A container build already exists: `tools/PenBeam_indens/Dockerfile` (gcc:11 +
+  gfortran builder, debian-slim runtime), `tools/PenBeam_indens/Makefile`, and the
   `penbeam` / `penbeam-dev` services in the root `docker-compose.yml`.
   Docker 29 is installed on the dev machine but the image has not been built.
 - I/O is file based: `code/penbeam_input.txt` (energy, phantom dims and
@@ -315,9 +312,9 @@ CMake build produces an identical exe.
   coordinates. Density must be resampled into the beam frame per gantry
   angle (the C++ side does this with `m_pBeamDoseRot`), and beamlet dose
   rotated back.
-- Kernel consistency: `Brimstone/6MV_kernel.dat` versus
+- Kernel consistency: `src/Brimstone/6MV_kernel.dat` versus
   `coni/6mv_example.dat`. Confirm they derive from the same EGSnrc run
-  (`EGSnrc/` container) or regenerate both.
+  (`tools/EGSnrc/` container) or regenerate both.
 
 ## 2. Morphome thorax plan library
 

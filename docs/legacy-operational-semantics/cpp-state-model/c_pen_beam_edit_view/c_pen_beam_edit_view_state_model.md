@@ -2,7 +2,7 @@
 
 `CPenBeamEditView` is the `CView` subclass for PenBeamEdit — the testbed's main visualization. It draws a colormapped dose+density rendering on the left half of the client area and a cumulative DVH graph (via a `CGraph` child window) on the right half. The DVH is rebuilt on every `OnUpdate` call from the `CPlan`'s dose matrix and the structure-zero region.
 
-This deliverable is **the heaviest of the PenBeamEdit trio** because it carries a fourth Prolog module — [`prolog/transition_plan.pl`](prolog/transition_plan.pl) — that transcribes the [`PenBeamEdit/TransitionPlan.txt`](../../../../PenBeamEdit/TransitionPlan.txt) migration plan as a labeled transition system, making the plan-vs-source discrepancies into checkable Prolog queries.
+This deliverable is **the heaviest of the PenBeamEdit trio** because it carries a fourth Prolog module — [`prolog/transition_plan.pl`](prolog/transition_plan.pl) — that transcribes the [`PenBeamEdit/TransitionPlan.txt`](../../../../tools/PenBeamEdit/TransitionPlan.txt) migration plan as a labeled transition system, making the plan-vs-source discrepancies into checkable Prolog queries.
 
 ## 1. Primary State Machine
 
@@ -21,11 +21,11 @@ This deliverable is **the heaviest of the PenBeamEdit trio** because it carries 
 | Field | Type | C++ source |
 |---|---|---|
 | `win` | `ViewMode` | LTS-level |
-| `colormap_loaded` / `colormap_size` | `bool`, `int` | [`PenBeamEditView.cpp:163-176`](../../../../PenBeamEdit/PenBeamEditView.cpp#L163) (CDib + IDB_RAINBOW) |
-| `graph_window_created` | `bool` | [`PenBeamEditView.cpp:159-160`](../../../../PenBeamEdit/PenBeamEditView.cpp#L159) (m_graph.Create) |
-| `graph_data_series_count` | `int` | [`PenBeamEditView.cpp:208-211`](../../../../PenBeamEdit/PenBeamEditView.cpp#L208) (RemoveAll + Add 1) |
-| `histogram_volume_set` / `histogram_region_set` | opaque \| none | [`PenBeamEditView.cpp:198-203`](../../../../PenBeamEdit/PenBeamEditView.cpp#L198) |
-| `last_size` | `(int, int)` | [`PenBeamEditView.cpp:181-187`](../../../../PenBeamEdit/PenBeamEditView.cpp#L181) (OnSize) |
+| `colormap_loaded` / `colormap_size` | `bool`, `int` | [`PenBeamEditView.cpp:163-176`](../../../../tools/PenBeamEdit/PenBeamEditView.cpp#L163) (CDib + IDB_RAINBOW) |
+| `graph_window_created` | `bool` | [`PenBeamEditView.cpp:159-160`](../../../../tools/PenBeamEdit/PenBeamEditView.cpp#L159) (m_graph.Create) |
+| `graph_data_series_count` | `int` | [`PenBeamEditView.cpp:208-211`](../../../../tools/PenBeamEdit/PenBeamEditView.cpp#L208) (RemoveAll + Add 1) |
+| `histogram_volume_set` / `histogram_region_set` | opaque \| none | [`PenBeamEditView.cpp:198-203`](../../../../tools/PenBeamEdit/PenBeamEditView.cpp#L198) |
+| `last_size` | `(int, int)` | [`PenBeamEditView.cpp:181-187`](../../../../tools/PenBeamEdit/PenBeamEditView.cpp#L181) (OnSize) |
 
 ## 3. Event → Predicate Transformation Map
 
@@ -47,7 +47,7 @@ This deliverable is **the heaviest of the PenBeamEdit trio** because it carries 
 
 > Source: [`diagrams/par_transition_plan.puml`](diagrams/par_transition_plan.puml)
 
-The 5 plan steps from [`PenBeamEdit/TransitionPlan.txt`](../../../../PenBeamEdit/TransitionPlan.txt):
+The 5 plan steps from [`PenBeamEdit/TransitionPlan.txt`](../../../../tools/PenBeamEdit/TransitionPlan.txt):
 
 | # | Step | Marked done | Actually implemented | Discrepancy? |
 |---|---|---|---|---|
@@ -68,15 +68,15 @@ Step 4 is the **truly aspirational** one — the OpenGL slice blender with LUT +
 
 ## 5. Source quirks preserved verbatim
 
-1. **`OnLButtonDown` is an orphan declaration** at [`PenBeamEditView.h:68`](../../../../PenBeamEdit/PenBeamEditView.h#L68). Declared with `afx_msg` but **never defined** in the .cpp **and not in the BEGIN_MESSAGE_MAP block**. Likely a planned interactive feature (per the `TransitionPlan.txt` aspirations) that was never implemented. Preserved verbatim as an event terminal that produces no state change.
+1. **`OnLButtonDown` is an orphan declaration** at [`PenBeamEditView.h:68`](../../../../tools/PenBeamEdit/PenBeamEditView.h#L68). Declared with `afx_msg` but **never defined** in the .cpp **and not in the BEGIN_MESSAGE_MAP block**. Likely a planned interactive feature (per the `TransitionPlan.txt` aspirations) that was never implemented. Preserved verbatim as an event terminal that produces no state change.
 
-2. **`#ifdef SHOW_DOSE` is permanent** at [`PenBeamEditView.cpp:80`](../../../../PenBeamEdit/PenBeamEditView.cpp#L80). The macro is defined immediately above the conditional, so the dose-rendering branch is always taken. The `#else` branch (pure density grayscale) is dead code preserved verbatim.
+2. **`#ifdef SHOW_DOSE` is permanent** at [`PenBeamEditView.cpp:80`](../../../../tools/PenBeamEdit/PenBeamEditView.cpp#L80). The macro is defined immediately above the conditional, so the dose-rendering branch is always taken. The `#else` branch (pure density grayscale) is dead code preserved verbatim.
 
-3. **BGR-to-RGB swizzle** at [`PenBeamEditView.cpp:174`](../../../../PenBeamEdit/PenBeamEditView.cpp#L174). The colormap raw bits are read from a Win32 DIB in BGR order and assembled as `RGB(pRaw[2], pRaw[1], pRaw[0])`. Standard for Win32 DIB but a reviewer might mistake it for a bug.
+3. **BGR-to-RGB swizzle** at [`PenBeamEditView.cpp:174`](../../../../tools/PenBeamEdit/PenBeamEditView.cpp#L174). The colormap raw bits are read from a Win32 DIB in BGR order and assembled as `RGB(pRaw[2], pRaw[1], pRaw[0])`. Standard for Win32 DIB but a reviewer might mistake it for a bug.
 
-4. **Physically-questionable dose/density blend** at [`PenBeamEditView.cpp:90-92`](../../../../PenBeamEdit/PenBeamEditView.cpp#L90). The render computes `intensity * GetRValue(color)` etc., directly multiplying density by the LUT-derived dose color. A proper render would window-and-level the CT then alpha-blend; this formula is preserved verbatim because it's load-bearing for visual matching.
+4. **Physically-questionable dose/density blend** at [`PenBeamEditView.cpp:90-92`](../../../../tools/PenBeamEdit/PenBeamEditView.cpp#L90). The render computes `intensity * GetRValue(color)` etc., directly multiplying density by the LUT-derived dose color. A proper render would window-and-level the CT then alpha-blend; this formula is preserved verbatim because it's load-bearing for visual matching.
 
-5. **Hard-coded structure 0** at [`PenBeamEditView.cpp:201-202`](../../../../PenBeamEdit/PenBeamEditView.cpp#L201). `GetStructureAt(0)` is the only structure ever consulted. The testbed assumes a single structure (the strip-region synthesized by `OnFileImport`).
+5. **Hard-coded structure 0** at [`PenBeamEditView.cpp:201-202`](../../../../tools/PenBeamEdit/PenBeamEditView.cpp#L201). `GetStructureAt(0)` is the only structure ever consulted. The testbed assumes a single structure (the strip-region synthesized by `OnFileImport`).
 
 ## Source Mapping
 
@@ -94,7 +94,7 @@ Step 4 is the **truly aspirational** one — the OpenGL slice blender with LUT +
 
 ### Cross-language references
 
-The closest counterpart in the modern stack is **`CPlanarView` in [`Brimstone/PlanarView.cpp`](../../../../Brimstone/PlanarView.cpp)** — also a slice-based 2-D viewer, also pairs CT volume rendering with overlays. The bisimulation candidates:
+The closest counterpart in the modern stack is **`CPlanarView` in [`Brimstone/PlanarView.cpp`](../../../../src/Brimstone/PlanarView.cpp)** — also a slice-based 2-D viewer, also pairs CT volume rendering with overlays. The bisimulation candidates:
 
 | `CPenBeamEditView` event | `CPlanarView` counterpart | Classification |
 |---|---|---|

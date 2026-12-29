@@ -19,16 +19,16 @@
 | Field | Type | Source | Written by |
 |---|---|---|---|
 | `win` | `AppMode` | LTS-level | `init_instance`, `on_app_about`, `about_close`, `exit_instance` |
-| `com_initialized` | `bool` | [`VSIM_OGL.cpp:59`](../../../../VSIM_OGL/VSIM_OGL.cpp#L59), [`:204`](../../../../VSIM_OGL/VSIM_OGL.cpp#L204) | `init_instance` (true), `exit_instance` (false) |
-| `registry_key_set` | `bool` | [`VSIM_OGL.cpp:78`](../../../../VSIM_OGL/VSIM_OGL.cpp#L78) | `init_instance` |
-| `profile_loaded` | `bool` | [`VSIM_OGL.cpp:83`](../../../../VSIM_OGL/VSIM_OGL.cpp#L83) | `init_instance` |
-| `plan_doc_template` | opaque | [`VSIM_OGL.cpp:99-104`](../../../../VSIM_OGL/VSIM_OGL.cpp#L99) | `init_instance` |
-| `series_doc_template` | opaque | [`VSIM_OGL.cpp:109-114`](../../../../VSIM_OGL/VSIM_OGL.cpp#L109), [`:211`](../../../../VSIM_OGL/VSIM_OGL.cpp#L211) | `init_instance`, `exit_instance` (cleared) |
-| `main_frame_visible` | `bool` | [`VSIM_OGL.cpp:129`](../../../../VSIM_OGL/VSIM_OGL.cpp#L129) | `init_instance` |
-| `cmd_line_processed` | `bool` | [`VSIM_OGL.cpp:118-122`](../../../../VSIM_OGL/VSIM_OGL.cpp#L118) | `init_instance` |
+| `com_initialized` | `bool` | [`VSIM_OGL.cpp:59`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L59), [`:204`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L204) | `init_instance` (true), `exit_instance` (false) |
+| `registry_key_set` | `bool` | [`VSIM_OGL.cpp:78`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L78) | `init_instance` |
+| `profile_loaded` | `bool` | [`VSIM_OGL.cpp:83`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L83) | `init_instance` |
+| `plan_doc_template` | opaque | [`VSIM_OGL.cpp:99-104`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L99) | `init_instance` |
+| `series_doc_template` | opaque | [`VSIM_OGL.cpp:109-114`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L109), [`:211`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L211) | `init_instance`, `exit_instance` (cleared) |
+| `main_frame_visible` | `bool` | [`VSIM_OGL.cpp:129`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L129) | `init_instance` |
+| `cmd_line_processed` | `bool` | [`VSIM_OGL.cpp:118-122`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L118) | `init_instance` |
 | `open_documents` | list | inherited | `open_document_file`, `on_file_open`, `exit_instance` |
-| `beam_pointers_synced` | `bool` | [`VSIM_OGL.cpp:133-138`](../../../../VSIM_OGL/VSIM_OGL.cpp#L133) | `init_instance` |
-| `sphere_structure_added` | `bool` | [`VSIM_OGL.cpp:237`](../../../../VSIM_OGL/VSIM_OGL.cpp#L237) | `open_document_file` (always true) |
+| `beam_pointers_synced` | `bool` | [`VSIM_OGL.cpp:133-138`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L133) | `init_instance` |
+| `sphere_structure_added` | `bool` | [`VSIM_OGL.cpp:237`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L237) | `open_document_file` (always true) |
 
 ## 3. Event → Predicate Transformation Map
 
@@ -47,15 +47,15 @@
 
 ## 4. Source quirks preserved verbatim
 
-1. **`OnFileSave` has an empty body** at [`VSIM_OGL.cpp:259-261`](../../../../VSIM_OGL/VSIM_OGL.cpp#L259). The `ID_FILE_SAVE` menu item is wired but does nothing.
+1. **`OnFileSave` has an empty body** at [`VSIM_OGL.cpp:259-261`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L259). The `ID_FILE_SAVE` menu item is wired but does nothing.
 
-2. **`OpenDocumentFile` always creates a sphere structure** at [`VSIM_OGL.cpp:237`](../../../../VSIM_OGL/VSIM_OGL.cpp#L237). Every successfully opened plan gets `pPlan->GetSeries()->CreateSphereStructure("Sphere")` appended — testing scaffolding shipped to production. Preserved verbatim; the LTS records `sphere_structure_added := true` on every open.
+2. **`OpenDocumentFile` always creates a sphere structure** at [`VSIM_OGL.cpp:237`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L237). Every successfully opened plan gets `pPlan->GetSeries()->CreateSphereStructure("Sphere")` appended — testing scaffolding shipped to production. Preserved verbatim; the LTS records `sphere_structure_added := true` on every open.
 
-3. **The wizard-default doc/view triplet is dead code.** [`VSIM_OGL.cpp:91-97`](../../../../VSIM_OGL/VSIM_OGL.cpp#L91) is gated by `#ifdef DEFAULT_VIEW` which is not defined; the original `CVSIM_OGLDoc`/`CVSIM_OGLView` references are left in place.
+3. **The wizard-default doc/view triplet is dead code.** [`VSIM_OGL.cpp:91-97`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L91) is gated by `#ifdef DEFAULT_VIEW` which is not defined; the original `CVSIM_OGLDoc`/`CVSIM_OGLView` references are left in place.
 
-4. **`OnIdle` short-circuits.** [`VSIM_OGL.cpp:248-257`](../../../../VSIM_OGL/VSIM_OGL.cpp#L248) gets the active view but discards it; the body returns `TRUE` immediately. Looks like a left-over experiment.
+4. **`OnIdle` short-circuits.** [`VSIM_OGL.cpp:248-257`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L248) gets the active view but discards it; the body returns `TRUE` immediately. Looks like a left-over experiment.
 
-5. **FieldCOM integration is dead code.** [`VSIM_OGL.cpp:62-67`](../../../../VSIM_OGL/VSIM_OGL.cpp#L62) has `InitFieldCOMDLL` and `CDynLinkLibrary` commented out. The COM `#import` machinery in `CSimView::OnExportFieldcom` is the surviving reference; the linkage was abandoned at the App level.
+5. **FieldCOM integration is dead code.** [`VSIM_OGL.cpp:62-67`](../../../../foundation/VSIM_OGL/VSIM_OGL.cpp#L62) has `InitFieldCOMDLL` and `CDynLinkLibrary` commented out. The COM `#import` machinery in `CSimView::OnExportFieldcom` is the surviving reference; the linkage was abandoned at the App level.
 
 ## Source Mapping
 
@@ -74,7 +74,7 @@
 
 ### Cross-language references
 
-The natural counterpart in the modern Brimstone is **`CBrimstoneApp` in [`Brimstone/Brimstone.cpp`](../../../../Brimstone/Brimstone.cpp)** — also a `CWinApp` SDI shell, with `InitInstance`/`ExitInstance`, doc-template registration, and command handlers. The LTSs should align very closely on the lifecycle events. The interesting divergences will be:
+The natural counterpart in the modern Brimstone is **`CBrimstoneApp` in [`Brimstone/Brimstone.cpp`](../../../../src/Brimstone/Brimstone.cpp)** — also a `CWinApp` SDI shell, with `InitInstance`/`ExitInstance`, doc-template registration, and command handlers. The LTSs should align very closely on the lifecycle events. The interesting divergences will be:
 
 - The `sphere_structure_added` testing scaffolding is absent from the modern app (intentional cleanup).
 - The `OnFileSave` empty body is fixed in the modern app (it actually saves).

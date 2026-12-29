@@ -2,7 +2,7 @@
 
 `CRotateTracker` is a `CTracker` subclass that rotates the view's camera direction around the camera target during a mouse drag. Glue-medium.
 
-**Notable bug preserved verbatim:** at [`RotateTracker.cpp:89`](../../../../GEOM_VIEW/RotateTracker.cpp#L89):
+**Notable bug preserved verbatim:** at [`RotateTracker.cpp:89`](../../../../foundation/GEOM_VIEW/RotateTracker.cpp#L89):
 
 ```cpp
 CMatrixD<3> mRotate; // = CreateRotate(m_vPrevPoint, vCurrPoint, 4.0);

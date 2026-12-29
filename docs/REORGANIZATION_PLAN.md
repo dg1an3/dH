@@ -1,5 +1,10 @@
 # dH Repository Reorganization Plan
 
+> **Status: carried out December 2026, with changes.** Kept as a record.
+> The C++ projects listed below as staying at the root went to `src/` instead,
+> as did `XMLLogging`, which the live build includes. The `*_original` copies
+> are in `archive/`.
+
 ## Context
 
 The dH repo has grown to 35+ items at root level after merging pheonixrt and WarpTps. Active projects, foundation libraries, legacy code, and archived copies all sit side-by-side with no conceptual grouping. This plan organizes them into clear zones while preserving the active build (`Brimstone_src.sln`).

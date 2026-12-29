@@ -95,18 +95,18 @@ if(DH_USE_IPP)
 endif()
 
 # --- targets -----------------------------------------------------------------
-add_subdirectory(RtModel)
+add_subdirectory(src/RtModel)
 if(DH_BUILD_TESTS)
     # enable_testing() must be at the top level for ctest to see subdirectory tests
     enable_testing()
-    add_subdirectory(RtModelSmokeTest)
+    add_subdirectory(src/RtModelSmokeTest)
 endif()
 if(MSVC)
-    add_subdirectory(Graph)
+    add_subdirectory(src/Graph)
 endif()
 
 if(DH_BUILD_BRIMSTONE)
-    add_subdirectory(Brimstone)
+    add_subdirectory(src/Brimstone)
 endif()
 
 if(DH_BUILD_PYTHON)

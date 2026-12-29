@@ -21,15 +21,15 @@ The interesting distinguishing feature: **a re-entrancy guard** that the positio
 | Field | Type | Source | Writers |
 |---|---|---|---|
 | `win` | `DialogMode` | LTS-level | `on_init_dialog`, `set_beam` |
-| `pbeam` | `CBeam*` \| `none` | [`BeamParamCollimCtrl.h:55`](../../../../RT_VIEW/include/BeamParamCollimCtrl.h#L55) | `set_beam` |
-| `n_collim_angle` | `int` (degrees) | [`BeamParamCollimCtrl.h:25`](../../../../RT_VIEW/include/BeamParamCollimCtrl.h#L25) | `do_data_exchange(false)` |
-| `n_jaw_x1/x2/y1/y2` | `int` (cm) | [`BeamParamCollimCtrl.h:26-29`](../../../../RT_VIEW/include/BeamParamCollimCtrl.h#L26) | `do_data_exchange(false)` |
-| `*_range` (5 fields) | `range` \| `none` | [`BeamParamCollimCtrl.cpp:115-119`](../../../../RT_VIEW/BeamParamCollimCtrl.cpp#L115) | `on_init_dialog` |
-| **`updating_data`** | `bool` | [`BeamParamCollimCtrl.cpp:31`](../../../../RT_VIEW/BeamParamCollimCtrl.cpp#L31) | `do_data_exchange(true)` (transient) |
+| `pbeam` | `CBeam*` \| `none` | [`BeamParamCollimCtrl.h:55`](../../../../foundation/RT_VIEW/include/BeamParamCollimCtrl.h#L55) | `set_beam` |
+| `n_collim_angle` | `int` (degrees) | [`BeamParamCollimCtrl.h:25`](../../../../foundation/RT_VIEW/include/BeamParamCollimCtrl.h#L25) | `do_data_exchange(false)` |
+| `n_jaw_x1/x2/y1/y2` | `int` (cm) | [`BeamParamCollimCtrl.h:26-29`](../../../../foundation/RT_VIEW/include/BeamParamCollimCtrl.h#L26) | `do_data_exchange(false)` |
+| `*_range` (5 fields) | `range` \| `none` | [`BeamParamCollimCtrl.cpp:115-119`](../../../../foundation/RT_VIEW/BeamParamCollimCtrl.cpp#L115) | `on_init_dialog` |
+| **`updating_data`** | `bool` | [`BeamParamCollimCtrl.cpp:31`](../../../../foundation/RT_VIEW/BeamParamCollimCtrl.cpp#L31) | `do_data_exchange(true)` (transient) |
 
 ## 3. The re-entrancy guard
 
-The notable difference from the position twin: a **module-global** `m_bUpdatingData` flag at [`cpp:31`](../../../../RT_VIEW/BeamParamCollimCtrl.cpp#L31):
+The notable difference from the position twin: a **module-global** `m_bUpdatingData` flag at [`cpp:31`](../../../../foundation/RT_VIEW/BeamParamCollimCtrl.cpp#L31):
 
 ```cpp
 BOOL m_bUpdatingData = FALSE;          // module-global, NOT a member
@@ -59,9 +59,9 @@ The twin `c_beam_param_pos_ctrl` solves the same problem (incompletely) with com
 
 ## 4. Source quirks preserved verbatim
 
-1. **Module-global flag** at [`cpp:31`](../../../../RT_VIEW/BeamParamCollimCtrl.cpp#L31) — `m_bUpdatingData` is NOT a member variable. Two `CBeamParamCollimCtrl` instances would share the flag. If both are alive simultaneously and one is doing a save while the other receives a `SetBeam`, the second would skip its UpdateData(FALSE) refresh inappropriately. Bug-prone but preserved verbatim.
+1. **Module-global flag** at [`cpp:31`](../../../../foundation/RT_VIEW/BeamParamCollimCtrl.cpp#L31) — `m_bUpdatingData` is NOT a member variable. Two `CBeamParamCollimCtrl` instances would share the flag. If both are alive simultaneously and one is doing a save while the other receives a `SetBeam`, the second would skip its UpdateData(FALSE) refresh inappropriately. Bug-prone but preserved verbatim.
 
-2. **Commented-out batched setter** at [`cpp:66-67`](../../../../RT_VIEW/BeamParamCollimCtrl.cpp#L66):
+2. **Commented-out batched setter** at [`cpp:66-67`](../../../../foundation/RT_VIEW/BeamParamCollimCtrl.cpp#L66):
    ```cpp
    // forBeam->SetAngles(((double)m_nCollimAngle) * PI / 180.0,
    //                     forBeam->myGantryAngle.Get(),

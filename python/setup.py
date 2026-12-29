@@ -9,7 +9,7 @@ produced with MSVC (the v143 toolset, matching RtModel.vcxproj).
 
 Build model
 -----------
-RtModel itself is a *static library* (RtModel/RtModel.vcxproj -> RtModel.lib).
+RtModel itself is a *static library* (src/RtModel/RtModel.vcxproj -> RtModel.lib).
 Rather than recompiling every RtModel .cpp here (each needs the stdafx.h
 precompiled header, IPP, ITK, ...), this script compiles only the thin binding
 translation unit `rtmodel_bindings.cpp` and *links the prebuilt RtModel.lib*
@@ -68,7 +68,7 @@ def env_paths(name: str, defaults):
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent  # repo root (dH/)
-RTMODEL_INCLUDE = str(PROJECT_ROOT / "RtModel" / "include")
+RTMODEL_INCLUDE = str(PROJECT_ROOT / "src" / "RtModel" / "include")
 
 # --- Third-party locations (defaults match RtModel.vcxproj, x64) ------------
 VCPKG_ROOT = env_path("VCPKG_ROOT", r"C:\vcpkg\installed\x64-windows")

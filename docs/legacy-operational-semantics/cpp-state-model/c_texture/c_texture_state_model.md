@@ -18,7 +18,7 @@ The `dc_held` sub-state captures the GDI DC lifecycle — between `GetDC` and `R
 
 ## Observable surface
 
-**Only `SetProjection` fires `GetChangeEvent`** (per [`Texture.cpp:252`](../../../../GEOM_VIEW/Texture.cpp#L252)). The `c_texture_record:fires_change_event/1` predicate has a single entry.
+**Only `SetProjection` fires `GetChangeEvent`** (per [`Texture.cpp:252`](../../../../foundation/GEOM_VIEW/Texture.cpp#L252)). The `c_texture_record:fires_change_event/1` predicate has a single entry.
 
 This is a deliberate asymmetry preserved verbatim: changing the bitmap **content** via the `GetDC → draw → ReleaseDC` path is **silent** — observers attached to a CTexture cannot react to content changes, only to projection-matrix changes. A `CLightfieldTexture` subclass that redraws the surface inside `OnBeamChanged` (per `c_lightfield_texture` cohort) **cannot rely** on the base class to notify downstream observers of the content change; downstream observers must poll or wait for the next projection update.
 

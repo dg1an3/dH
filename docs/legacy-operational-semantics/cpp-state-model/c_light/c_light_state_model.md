@@ -16,7 +16,7 @@
 
 ## Source quirks preserved verbatim
 
-1. **Multi-inheritance from D3DLIGHT8** (a POD struct) plus `CObject`. The ctor casts `this` to `D3DLIGHT8*` and `ZeroMemory`s it at [`Light.cpp:34`](../../../../GEOM_VIEW/Light.cpp#L34). Brittle — assumes `CObject`'s layout doesn't have a vptr that the ZeroMemory clobbers. MFC's CObject DOES have a vtbl, so this is undefined behavior. Preserved verbatim.
+1. **Multi-inheritance from D3DLIGHT8** (a POD struct) plus `CObject`. The ctor casts `this` to `D3DLIGHT8*` and `ZeroMemory`s it at [`Light.cpp:34`](../../../../foundation/GEOM_VIEW/Light.cpp#L34). Brittle — assumes `CObject`'s layout doesn't have a vptr that the ZeroMemory clobbers. MFC's CObject DOES have a vtbl, so this is undefined behavior. Preserved verbatim.
 
 2. **"Position" maps to D3DLIGHT8::Direction**. The class exposes `GetPosition`/`SetPosition` accessors but stores the value as `Direction.x/y/z`. For a directional light, "position" doesn't exist — the vector is the LIGHT DIRECTION. Misleading naming preserved.
 
