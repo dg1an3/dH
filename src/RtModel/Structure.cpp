@@ -127,6 +127,21 @@ const VolumeReal *
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+bool
+	Structure::IsRegionEmpty()
+	// stops at the first voxel that is in the region
+{
+	const VolumeReal *pRegion = GetRegion(0);
+	ConstVolumeRealIterator iter(pRegion, pRegion->GetBufferedRegion());
+	for (iter.GoToBegin(); !iter.IsAtEnd(); ++iter)
+	{
+		if (iter.Get() > 0.0)
+			return false;
+	}
+	return true;
+}
+
+///////////////////////////////////////////////////////////////////////////////
 void
 	Structure::CalcRegion()
 	// forms the base level region

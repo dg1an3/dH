@@ -45,6 +45,11 @@ const CMatrixNxM<>&
 
 		m_mData.Reshape(arrBins.GetDim(), 2);
 		REAL sum = GetSum<VOXEL_REAL>(GetHistogram()->GetRegion());
+		if (!(sum > 0.0))
+		{
+			// other structures exclude all of the region, so there is no curve
+			m_mData.Reshape(0, 2);
+		}
 		REAL binValue = GetHistogram()->GetBinMinValue();
 		for (int nAt = 0; nAt < m_mData.GetCols(); nAt++)
 		{

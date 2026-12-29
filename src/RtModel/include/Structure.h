@@ -62,6 +62,9 @@ public:
 	/** multi-scale region accessor */
 	const VolumeReal * GetRegion(int nLevel);
 
+	/** true if the region has no voxels, e.g. because other structures exclude all of it */
+	bool IsRegionEmpty();
+
 	/** forms / returns a region conformant to another volume */
 	VolumeReal * GetConformRegion(itk::ImageBase<3> *pVolume);
 

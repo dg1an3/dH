@@ -86,6 +86,31 @@ int main()
 
     check(!pPlan->HasHistogram(phantom.oar), "no histograms are added");
 
+    // a second target inside the first, as in issue #27
+    dH::Structure::Pointer pGtv = makeDisc(phantom.series, "GTV", dH::Structure::eTARGET, 0, 0, 10);
+    CHistogram *pGtvHisto = pPlan->GetHistogram(pGtv, true);
+    const double gtvSum = RegionSum(pGtvHisto);
+    check(gtvSum > 0.0 && !pGtv->IsRegionEmpty(), "the inner target has a region");
+
+    // (the outer target is at 2) the inner one takes precedence
+    pPlan->UpdateHistoRegions();
+    check(std::fabs(RegionSum(pGtvHisto) - gtvSum) < 1e-3, "the inner target keeps its whole region");
+    check(std::fabs(RegionSum(pTargetHisto) - (targetSum - gtvSum)) < 0.05 * targetSum,
+        "the outer target excludes the inner one");
+    check(pGtvHisto->GetCumBins()[0] > 0.0, "the inner target has a DVH");
+
+    // the other way around, nothing is left of the inner target
+    pGtv->SetPriority(3);
+    pPlan->UpdateHistoRegions();
+    check(pGtv->IsRegionEmpty() && RegionSum(pGtvHisto) == 0.0, "the inner target's region is empty");
+    check(!phantom.target->IsRegionEmpty()
+        && std::fabs(RegionSum(pTargetHisto) - targetSum) < 1e-3, "the outer target is whole again");
+
+    pGtv->SetPriority(1);
+    pPlan->UpdateHistoRegions();
+    check(!pGtv->IsRegionEmpty() && std::fabs(RegionSum(pGtvHisto) - gtvSum) < 1e-3,
+        "the inner target's region comes back");
+
     std::cout << (g_failures == 0 ? "PASSED" : "FAILED") << std::endl;
     return g_failures == 0 ? 0 : 1;
 }
