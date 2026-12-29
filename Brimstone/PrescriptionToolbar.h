@@ -56,12 +56,18 @@ public:
 	// returns presc for currently selected structure (if possible)
 	dH::VOITerm * GetSelectedPresc(void);
 
+	// the prescription can't be changed while the optimizer is using it
+	bool IsOptimizerRunning();
+
 // Operations
 public:
 	virtual void DoDataExchange(CDataExchange* pDX);
 
 	// clears the structure list, which refers directly to the structures
 	void ResetStructures();
+
+	// enables or disables the controls that change the prescription
+	void UpdateControls();
 
 // Overrides
 	// ClassWizard generated virtual function overrides
