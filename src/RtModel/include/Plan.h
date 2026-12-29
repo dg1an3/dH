@@ -73,6 +73,10 @@ public:
 	/** calls update on all internal histograms */
 	void UpdateAllHisto();
 
+	/** call after a structure's contours or priority change, so that the
+		existing histograms use the new regions */
+	void UpdateHistoRegions();
+
 	/** sets shape for dose matrix */
 	DECLARE_ATTRIBUTE_GI(DoseResolution, REAL);
 

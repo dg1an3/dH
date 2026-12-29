@@ -158,6 +158,18 @@ void
 #endif
 }
 
+///////////////////////////////////////////////////////////////////////////////
+void 
+	Plan::UpdateHistoRegions()
+	// sets the current region on each existing histogram -- all of them, because
+	//	a structure's region can exclude the others'
+{
+	for (int nAt = 0; nAt < GetSeries()->GetStructureCount(); nAt++)
+	{
+		GetHistogram(GetSeries()->GetStructureAt(nAt), false);
+	}
+}
+
 
 ///////////////////////////////////////////////////////////////////////////////
 void

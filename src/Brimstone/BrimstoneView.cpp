@@ -131,16 +131,18 @@ void
 	// updates the regions, DVHs, and display after an edit
 {
 	pStruct->ContoursChanged();
-
-	// sets the new region on each existing histogram -- not just this structure's,
-	//	because others may exclude its region
-	CBrimstoneDoc *pDoc = GetDocument();
-	for (int nAt = 0; nAt < pDoc->m_pSeries->GetStructureCount(); nAt++)
-	{
-		pDoc->m_pPlan->GetHistogram(pDoc->m_pSeries->GetStructureAt(nAt), false);
-	}
-
+	OnRegionsChanged();
 	SendContoursToPlanar();
+}
+
+/////////////////////////////////////////////////////////////////////////////
+void 
+	CBrimstoneView::OnRegionsChanged()
+	// updates the DVHs and display for the new regions
+{
+	GetDocument()->m_pPlan->UpdateHistoRegions();
+
+	SendStructuresToDvh();
 	SendDvhCurvesToDvh();
 	RedrawWindow(NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
 }
@@ -373,6 +375,7 @@ void CBrimstoneView::OnDvhMessage(const std::wstring & msg)
 				pSeries->GetStructureAt(id)->SetPriority(prio);
 			prio++;
 		}
+		pDoc->m_pPlan->UpdateHistoRegions();
 	}
 
 	// every one of the commands is an edit
