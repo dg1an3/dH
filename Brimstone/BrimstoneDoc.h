@@ -65,6 +65,7 @@ protected:
 	afx_msg void OnGenbeamlets();
 	afx_msg void OnFileImportDcm();
 	//}}AFX_MSG
+	afx_msg BOOL OnFileNew(UINT nID);
 	DECLARE_MESSAGE_MAP()
 
 };

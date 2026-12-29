@@ -35,6 +35,7 @@ BEGIN_MESSAGE_MAP(CBrimstoneDoc, CDocument)
 	ON_COMMAND(ID_GENBEAMLETS, OnGenbeamlets)
 	ON_COMMAND(ID_FILE_IMPORT_DCM, OnFileImportDcm)
 	//}}AFX_MSG_MAP
+	ON_COMMAND_EX(ID_FILE_NEW, &CBrimstoneDoc::OnFileNew)
 END_MESSAGE_MAP()
 
 /////////////////////////////////////////////////////////////////////////////
@@ -181,8 +182,20 @@ BOOL CBrimstoneDoc::OnSaveDocument(LPCTSTR lpszPathName)
 }
 
 /////////////////////////////////////////////////////////////////////////////
+BOOL CBrimstoneDoc::OnFileNew(UINT nID)
+	// returns TRUE if the command has been dealt with, or else the application
+	//	handles it. (OnNewDocument would be too late: MFC has already offered to
+	//	save the plan and reset the title by then.)
+{
+	return !CheckOptimizerStopped();
+}
+
+/////////////////////////////////////////////////////////////////////////////
 void CBrimstoneDoc::OnGenbeamlets() 
 {
+	if (!CheckOptimizerStopped())
+		return;
+
 	// DON'T delete existing plan, as this will require resetting the PlanarView
 	/// m_pPlan.reset(new CPlan());
 
@@ -235,6 +248,9 @@ void CBrimstoneDoc::OnGenbeamlets()
 /////////////////////////////////////////////////////////////////////////////
 void CBrimstoneDoc::OnFileImportDcm() 
 {
+	if (!CheckOptimizerStopped())
+		return;
+
 	// remove existing data
 	if (!SaveModified())
 		return;
