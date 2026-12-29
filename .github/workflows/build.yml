@@ -1,0 +1,104 @@
+# Builds everything and runs the tests on Windows (RtModel, Graph, Brimstone)
+# and macOS (RtModel). Intel IPP is not available here, so the Windows build
+# uses the plain loops instead.
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Decides the versions of ITK, VXL, DCMTK and WebView2. Changing it, or
+  # vcpkg.json, means building them again.
+  VCPKG_COMMIT: 62159a45e18f3a9ac0548628dcaf74fcb60c6ff9
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    # building ITK takes most of this; with the cache it is not needed
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-2022
+            preset: vs2022-x64-ci
+          - name: macOS
+            os: macos-26
+            preset: macos-arm64
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up vcpkg
+        run: |
+          temp="$RUNNER_TEMP"
+          # CMake would take the backslashes for escapes
+          if [ "$RUNNER_OS" = Windows ]; then temp="$(cygpath -m "$temp")"; fi
+          root="$temp/vcpkg"
+          git init -q "$root"
+          git -C "$root" fetch -q --depth 1 https://github.com/microsoft/vcpkg "$VCPKG_COMMIT"
+          git -C "$root" checkout -q FETCH_HEAD
+          if [ "$RUNNER_OS" = Windows ]; then
+            "$root/bootstrap-vcpkg.bat" -disableMetrics
+          else
+            "$root/bootstrap-vcpkg.sh" -disableMetrics
+          fi
+          mkdir -p "$temp/vcpkg-archives"
+          echo "VCPKG_ROOT=$root" >> "$GITHUB_ENV"
+          echo "VCPKG_DEFAULT_BINARY_CACHE=$temp/vcpkg-archives" >> "$GITHUB_ENV"
+
+      - name: Restore built dependencies
+        id: deps
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/vcpkg-archives
+          key: vcpkg-${{ matrix.preset }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-${{ matrix.preset }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}-
+            vcpkg-${{ matrix.preset }}-
+
+      - name: Configure (builds the dependencies that are not cached)
+        id: configure
+        run: |
+          count() { find "$VCPKG_DEFAULT_BINARY_CACHE" -name '*.zip' | wc -l | tr -d ' '; }
+          before=$(count)
+          status=0
+          cmake --preset ${{ matrix.preset }} || status=$?
+          if [ "$(count)" != "$before" ]; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
+          exit $status
+
+      # also after a failure, so that whatever did build is not built again
+      - name: Save built dependencies
+        if: always() && steps.configure.outputs.new == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/vcpkg-archives
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }} --parallel
+
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }} --parallel 3
+
+      - name: Upload vcpkg logs
+        if: failure() && steps.configure.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: vcpkg-logs-${{ matrix.name }}
+          path: ${{ runner.temp }}/vcpkg/buildtrees/*/*.log

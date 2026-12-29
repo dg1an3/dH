@@ -41,6 +41,13 @@ Region masks come from `RtModel/include/PolygonRaster.h` instead of GDI.
 Kernel `.dat` files are read from the executable's directory, or from
 `BRIMSTONE_KERNEL_DIR` if set.
 
+### CI
+
+`.github/workflows/build.yml` builds and tests every pull request, and `main`, on
+Windows (RtModel, Graph and Brimstone, without IPP) and macOS (RtModel). The
+dependencies are cached; changing `vcpkg.json` or the workflow's `VCPKG_COMMIT`
+builds ITK again, which is slow.
+
 ### Build Configurations
 - Debug|Win32, Debug|x64
 - Release|Win32, Release|x64
