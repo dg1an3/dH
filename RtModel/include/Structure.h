@@ -53,6 +53,9 @@ public:
 
 	void AddContour(PolygonType::Pointer pPoly, REAL refDist);
 
+	/** call after changing a contour's vertices, so that the regions are recalculated */
+	void ContoursChanged();
+
 	/** constant for maximum scales */
 	static const int MAX_SCALES = 5;
 

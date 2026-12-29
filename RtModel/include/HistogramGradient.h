@@ -20,11 +20,17 @@ public:
 	const CVectorN<>& Get_dBins(int nAt) const;
 	const CVectorN<>& Get_dGBins(int nAt) const;
 
+	// called when region updated -- also updates the region for each group
+	virtual void OnRegionChanged();
+
 	const CVectorN<>* vInput;
 	const CVectorN<>* vInputTrans;
 
 protected:
 	// helpers
+
+	// resamples the region for a group
+	void CalcGroupRegion(int nGroup);
 
 	// calculates the bin volume, rotated for basis group N
 	const VolumeShort * GetBinVolume(int nAt) const;

@@ -448,7 +448,7 @@ void CPrescriptionToolbar::OnBnClickedCheckContour()
 	{
 		GetView()->m_wndPlanarView.SetSelectedStructure(GetSelectedStruct());
 		GetView()->m_wndPlanarView.SetSelectedContour(nullptr);
-		GetView()->m_wndPlanarView.SetSelectedVertex(NULL);
+		GetView()->m_wndPlanarView.SetSelectedVertex(-1);
 
 		// TODO: put Invalidate in SetSelectedStructure
 		GetView()->m_wndPlanarView.Invalidate();
@@ -457,7 +457,7 @@ void CPrescriptionToolbar::OnBnClickedCheckContour()
 	{
 		GetView()->m_wndPlanarView.SetSelectedStructure(NULL);
 		GetView()->m_wndPlanarView.SetSelectedContour(nullptr);
-		GetView()->m_wndPlanarView.SetSelectedVertex(NULL);
+		GetView()->m_wndPlanarView.SetSelectedVertex(-1);
 
 		GetView()->m_wndPlanarView.Invalidate();
 	}

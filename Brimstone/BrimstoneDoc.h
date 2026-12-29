@@ -56,7 +56,6 @@ public:
 	virtual void Dump(CDumpContext& dc) const;
 #endif
 
-protected:
 	// tells the user to stop the optimizer, and returns false, if it is running
 	bool CheckOptimizerStopped();
 

@@ -40,6 +40,13 @@ set_tests_properties(plan_optimize_test gradient_test_kl gradient_test_cross_ent
 set_tests_properties(gradient_test_cross_entropy PROPERTIES
     ENVIRONMENT "BRIMSTONE_KLDIVTERM_TARGETCROSSENTROPY=1")
 
+# structure masks (needs no kernel files)
+add_executable(structure_region_test structure_region_test.cpp)
+target_include_directories(structure_region_test PRIVATE ${PROJECT_SOURCE_DIR}/RtModel)
+target_link_libraries(structure_region_test PRIVATE RtModel)
+add_dependencies(structure_region_test test_runtime_files)
+add_test(NAME structure_region_test COMMAND structure_region_test)
+
 # save / load round trip on a synthetic plan (needs no kernel files)
 add_executable(plan_file_test plan_file_test.cpp)
 target_include_directories(plan_file_test PRIVATE ${PROJECT_SOURCE_DIR}/RtModel)

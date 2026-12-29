@@ -3,6 +3,8 @@
 #include "stdafx.h"
 #include "brimstone.h"
 #include "PlanarView.h"
+#include "BrimstoneDoc.h"
+#include "BrimstoneView.h"
 
 #ifdef USE_IPP
 #include <ippi.h>
@@ -933,7 +935,7 @@ void CPlanarView::OnLButtonDown(UINT nFlags, CPoint point)
 	{
 		dH::Structure *pStruct = GetSelectedStructure();
 		SetSelectedContour(nullptr);
-		SetSelectedVertex(NULL);
+		SetSelectedVertex(-1);
 
 		// see if we hit one of the selected structures contours
 		for (int nAtContour = 0; nAtContour < pStruct->GetContourCount(); nAtContour++)
@@ -946,8 +948,19 @@ void CPlanarView::OnLButtonDown(UINT nFlags, CPoint point)
 				if (ContourHitTest(point, pContour, &nVertex))
 				{
 					SetSelectedContour(pContour);
+
+					// the optimizer thread uses the structures' regions
+					CBrimstoneView *pView = DYNAMIC_DOWNCAST(CBrimstoneView, GetParent());
+					if (nVertex != -1
+						&& pView != NULL && !pView->GetDocument()->CheckOptimizerStopped())
+					{
+						break;
+					}
+
 					if (nVertex != -1)
 					{
+						// so that the drag also ends if the button is released outside
+						SetCapture();
 						SetSelectedVertex(nVertex);
 						m_ptOpStart = point;
 						m_vVertexStart = pContour->GetPoint(nVertex)->GetPositionInObjectSpace();
@@ -967,7 +980,16 @@ void CPlanarView::OnLButtonUp(UINT nFlags, CPoint point)
 	if (m_bEditContourMode
 		&& GetSelectedVertex() != -1)
 	{
+		const bool bMoved = GetSelectedContour().IsNotNull()
+			&& GetSelectedContour()->GetPoint(GetSelectedVertex())->GetPositionInObjectSpace()
+				!= m_vVertexStart;
 		SetSelectedVertex(-1);
+		ReleaseCapture();
+
+		// not done during the drag, because the regions take a while to recalculate
+		CBrimstoneView *pView = DYNAMIC_DOWNCAST(CBrimstoneView, GetParent());
+		if (bMoved && pView != NULL)
+			pView->OnContoursChanged(GetSelectedStructure());
 	}
 }
 
@@ -1155,22 +1177,22 @@ void
 		RedrawWindow(NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
 	}
 	else if (m_bEditContourMode 
-		&& GetSelectedVertex() != -1)
+		&& GetSelectedVertex() != -1
+		&& GetSelectedContour().IsNotNull())
 	{
 		// get geom parameters for display
-		const Point<REAL>& origin = m_volumeResamp[0]->GetOrigin();
 		const Vector<REAL>& spacing = m_volumeResamp[0]->GetSpacing();
 	
-		// compute shift of point
-		dH::Structure::PolygonType::PointType vShift = GetSelectedContour()->GetPoint(GetSelectedVertex())->GetPositionInObjectSpace();
-		vShift[0] = spacing[0] * ptDelta.x; // + origin[0];
-		vShift[1] = spacing[1] * ptDelta.y; // + origin[1];
+		// compute new position of point
+		dH::Structure::PolygonType::PointType vVertex = m_vVertexStart;
+		vVertex[0] += spacing[0] * ptDelta.x;
+		vVertex[1] += spacing[1] * ptDelta.y;
 
 		// ITK 5.x: PolygonSpatialObject::ReplacePoint was removed. Mutate the
 		// existing point in-place via SetPositionInObjectSpace.
 		auto* pSop = const_cast<itk::SpatialObjectPoint<2>*>(
 			GetSelectedContour()->GetPoint(GetSelectedVertex()));
-		pSop->SetPositionInObjectSpace(vShift);
+		pSop->SetPositionInObjectSpace(vVertex);
 		SetDocumentModified();
 
 		// update display
