@@ -395,12 +395,17 @@ void
 	CString strPrio;
 	m_editPrio.GetWindowText(strPrio);
 
+	// (the text is empty while a new value is being typed)
 	int nPrio = 1;		
-	_stscanf_s(strPrio, _T("%i"), &nPrio);
+	if (_stscanf_s(strPrio, _T("%i"), &nPrio) != 1)
+	{
+		return;
+	}
 	if (pVOIT->GetVOI()->GetPriority() != nPrio)
 	{
 		pVOIT->GetVOI()->SetPriority(nPrio);
 		GetDocument()->SetModifiedFlag(TRUE);
+		GetView()->OnRegionsChanged();
 	}
 #endif
 }	// CPrescriptionToolbar::OnEnChangePrioEdit

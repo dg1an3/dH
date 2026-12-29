@@ -67,6 +67,9 @@ public:
 	// called when a structure's contours have been edited
 	void OnContoursChanged(dH::Structure * pStruct);
 
+	// called when the structures' regions have changed (contours or priority)
+	void OnRegionsChanged();
+
 	// add new structure term
 	void AddStructTerm(dH::VOITerm * pVOIT);
 

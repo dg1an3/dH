@@ -27,7 +27,7 @@ add_custom_target(test_runtime_files
     VERBATIM
 )
 
-foreach(_test plan_optimize_test gradient_test)
+foreach(_test plan_optimize_test gradient_test histogram_region_test)
     add_executable(${_test} ${_test}.cpp phantom_plan.h)
     target_include_directories(${_test} PRIVATE ${PROJECT_SOURCE_DIR}/src/RtModel)
     target_link_libraries(${_test} PRIVATE RtModel)
@@ -37,7 +37,8 @@ endforeach()
 add_test(NAME plan_optimize_test COMMAND plan_optimize_test)
 add_test(NAME gradient_test_kl COMMAND gradient_test)
 add_test(NAME gradient_test_cross_entropy COMMAND gradient_test)
-set_tests_properties(plan_optimize_test gradient_test_kl gradient_test_cross_entropy
+add_test(NAME histogram_region_test COMMAND histogram_region_test)
+set_tests_properties(plan_optimize_test histogram_region_test gradient_test_kl gradient_test_cross_entropy
     PROPERTIES TIMEOUT 300)
 set_tests_properties(gradient_test_cross_entropy PROPERTIES
     ENVIRONMENT "BRIMSTONE_KLDIVTERM_TARGETCROSSENTROPY=1")
