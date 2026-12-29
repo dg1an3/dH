@@ -15,6 +15,6 @@ set "BRIMSTONE_DETERMINISTIC=1"
 set "EXE=C:\dev_dH_and_friends\dH\x64\Release\Brimstone.exe"
 
 REM /D sets the working dir so the app finds its *.dat kernels
-start "" /D "C:\dev_dH_and_friends\dH\Brimstone" "%EXE%"
+start "" /D "C:\dev_dH_and_friends\dH\src\Brimstone" "%EXE%"
 
 endlocal

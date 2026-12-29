@@ -19,9 +19,9 @@
 | Field | Type | C++ source | Writers |
 |---|---|---|---|
 | `win` | `FrameMode` | LTS-level | `on_create`, `destruct` |
-| `toolbar_created` | `bool` | [`MainFrm.cpp:54-66`](../../../../PenBeamEdit/MainFrm.cpp#L54) | `on_create` |
-| `status_bar_created` | `bool` | [`MainFrm.cpp:62-68`](../../../../PenBeamEdit/MainFrm.cpp#L62) | `on_create` |
-| `docking_enabled` | `bool` | [`MainFrm.cpp:72-74`](../../../../PenBeamEdit/MainFrm.cpp#L72) | `on_create` |
+| `toolbar_created` | `bool` | [`MainFrm.cpp:54-66`](../../../../tools/PenBeamEdit/MainFrm.cpp#L54) | `on_create` |
+| `status_bar_created` | `bool` | [`MainFrm.cpp:62-68`](../../../../tools/PenBeamEdit/MainFrm.cpp#L62) | `on_create` |
+| `docking_enabled` | `bool` | [`MainFrm.cpp:72-74`](../../../../tools/PenBeamEdit/MainFrm.cpp#L72) | `on_create` |
 
 ## 3. Event → Predicate Transformation Map
 
@@ -35,7 +35,7 @@
 
 1. **No `ON_WM_CLOSE` handler.** VSIM_OGL's MainFrame saves bar state via `SaveBarState("ControlBars")` in OnClose; PenBeamEdit's does not. The framework default OnClose runs and bar state is **not** persisted across runs. Preserved verbatim — a reviewer who repositions the toolbar should expect the change to be lost on app exit.
 
-2. **Empty constructor and destructor** at [`MainFrm.cpp:39-43,45-47`](../../../../PenBeamEdit/MainFrm.cpp#L39). The embedded `m_wndToolBar`/`m_wndStatusBar` own their resources via stack-style composition.
+2. **Empty constructor and destructor** at [`MainFrm.cpp:39-43,45-47`](../../../../tools/PenBeamEdit/MainFrm.cpp#L39). The embedded `m_wndToolBar`/`m_wndStatusBar` own their resources via stack-style composition.
 
 ## Source Mapping
 

@@ -27,7 +27,7 @@ The dH algorithm implements a simplistic variational Bayes approach for treatmen
 
 ### Core Variational Elements
 
-1. **KL Divergence Minimization** (`RtModel/KLDivTerm.cpp`)
+1. **KL Divergence Minimization** (`src/RtModel/KLDivTerm.cpp`)
    - Minimizes `KL(P_calc || P_target)` between calculated and target dose-volume histograms (DVHs)
    - This is the fundamental operation in variational inference, seeking the best approximation to a target distribution
 
@@ -36,23 +36,23 @@ The dH algorithm implements a simplistic variational Bayes approach for treatmen
    - Implemented as weighted sum of KL divergence terms across anatomical structures
    - Unlike explicit variational Bayes, free energy is not directly computed but emerges from the optimization
 
-3. **Gaussian Approximation** (`RtModel/include/HistogramGradient.h`)
+3. **Gaussian Approximation** (`src/RtModel/include/HistogramGradient.h`)
    - Dose histograms are convolved with adaptive Gaussian kernels
    - Similar to mean-field approximation in variational Bayes
    - Variance parameters represent posterior uncertainty in the dose calculation
 
-4. **Adaptive Variance** (`RtModel/Prescription.cpp`)
+4. **Adaptive Variance** (`src/RtModel/Prescription.cpp`)
    - Dynamic covariance optimization adjusts uncertainty representation during optimization
    - Acts as variational parameter analogous to posterior variance in Bayesian inference
    - Variance scaling uses sigmoid derivatives: `actVar = baseVar * dSigmoid(input)² * varWeight²`
 
-5. **Hierarchical Structure** (`RtModel/include/PlanPyramid.h`)
+5. **Hierarchical Structure** (`src/RtModel/include/PlanPyramid.h`)
    - Multi-scale pyramid (4 levels) provides coarse-to-fine optimization
    - Similar to hierarchical variational models without full hierarchical Bayes
 
 ### Explicit Free Energy Calculation (Optional)
 
-An optional explicit free energy calculation has been implemented (`RtModel/ConjGradOptimizer.cpp:220-254`):
+An optional explicit free energy calculation has been implemented (`src/RtModel/ConjGradOptimizer.cpp:220-254`):
 
 **Enable via:** `optimizer.SetComputeFreeEnergy(true)`
 
@@ -77,27 +77,22 @@ subject to: 0 ≤ beamlet_weight_j ≤ max_weight (via sigmoid transform)
 
 ```
 dH/
-├── Brimstone/          # C++ MFC application
-├── RtModel/            # Core radiotherapy models and algorithms
-├── VecMat/             # Vector and matrix utilities
-├── Graph/              # Visualization components
-├── GenImaging/         # Generic imaging utilities
+├── src/                # C++ projects
+│   ├── Brimstone/      # MFC application
+│   ├── RtModel/        # Core radiotherapy models and algorithms
+│   ├── Graph/          # Visualization components
+│   ├── RtModelSmokeTest/ # RtModel tests (ctest)
+│   ├── WarpTps/        # Thin-plate-spline image warping
+│   └── XMLLogging/     # XML logging (header used by Brimstone)
 ├── python/             # Python bindings (pybrimstone)
 │   ├── pybrimstone/    # Python package
 │   ├── tests/          # Unit tests and reference implementations
 │   └── examples/       # Usage examples
 ├── notebook_zoo/       # Jupyter notebooks for research
 ├── docs/               # Additional documentation
-├── GEOM_BASE/          # Geometry base library
-├── GEOM_MODEL/         # Geometry models
-├── GEOM_VIEW/          # Geometry view
-├── MODEL_BASE/         # Base model library
-├── EGSnrc/             # EGSnrc Monte Carlo interface
-├── DivFluence/         # Divergent fluence calculation
-├── FieldCOM/           # Field center-of-mass
-├── PenBeam_indens/     # Pencil beam in-density
-├── PenBeamEdit/        # Pencil beam editor
-├── OptimizeN/          # N-dimensional optimizer
+├── foundation/         # Legacy support libraries (VecMat, GEOM_*, OptimizeN, ...)
+├── tools/              # Specialized utilities (EGSnrc, PenBeam_indens, ...)
+├── archive/            # Superseded copies, kept for reference
 └── CLAUDE.md           # Detailed development guidance
 ```
 

@@ -15,7 +15,7 @@ services:
       # Mount PEGS4 data
       - ./pegs4:/work/pegs4
       # Mount Brimstone kernel directory for direct output
-      - ../Brimstone:/brimstone_kernels
+      - ../../src/Brimstone:/brimstone_kernels
     working_dir: /work
     # Interactive shell by default
     stdin_open: true
@@ -35,7 +35,7 @@ services:
       - ./output:/work/output
       - ./pegs4:/work/pegs4
       - ./scripts:/work/scripts
-      - ../Brimstone:/brimstone_kernels
+      - ../../src/Brimstone:/brimstone_kernels
     working_dir: /work
     stdin_open: true
     tty: true
@@ -52,7 +52,7 @@ services:
       - ./input:/work/input:ro
       - ./output:/work/output
       - ./pegs4:/work/pegs4
-      - ../Brimstone:/brimstone_kernels
+      - ../../src/Brimstone:/brimstone_kernels
     working_dir: /work
     environment:
       - ENERGY=6
@@ -69,7 +69,7 @@ services:
     container_name: egsnrc_converter
     volumes:
       - ./output:/work/output:ro
-      - ../Brimstone:/brimstone_kernels
+      - ../../src/Brimstone:/brimstone_kernels
       - ./scripts:/opt/scripts
     working_dir: /work
     command: bash -c "echo 'Use: docker-compose run egsnrc-convert /opt/scripts/convert_kernel.sh <input> <output>'"

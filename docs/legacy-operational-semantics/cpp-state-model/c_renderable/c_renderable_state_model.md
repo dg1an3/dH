@@ -18,15 +18,15 @@ State holds the model-object pointer, color/alpha/modelview matrix, enabled flag
 
 ## The four preserved quirks
 
-1. **Missing method implementations.** `IsHighlighted` / `SetHighlighted` are declared in [`Renderable.h:93-94`](../../../../GEOM_VIEW/include/Renderable.h#L93) but **NEVER defined** in `Renderable.cpp`. There is no `m_bHighlighted` member field. Any caller would get a linker error. Likely a planned feature that was never implemented — preserved verbatim as part of the documented public interface.
+1. **Missing method implementations.** `IsHighlighted` / `SetHighlighted` are declared in [`Renderable.h:93-94`](../../../../foundation/GEOM_VIEW/include/Renderable.h#L93) but **NEVER defined** in `Renderable.cpp`. There is no `m_bHighlighted` member field. Any caller would get a linker error. Likely a planned feature that was never implemented — preserved verbatim as part of the documented public interface.
 
-2. **SetupRenderingContext body block-commented.** [`cpp:286-301`](../../../../GEOM_VIEW/Renderable.cpp#L286). Originally set up OpenGL rendering state; the D3D8 migration left it as a no-op. Preserved.
+2. **SetupRenderingContext body block-commented.** [`cpp:286-301`](../../../../foundation/GEOM_VIEW/Renderable.cpp#L286). Originally set up OpenGL rendering state; the D3D8 migration left it as a no-op. Preserved.
 
-3. **OpenGL display lists + D3D8 coexist.** `DrawOpaqueList`/`DrawTransparentList` ([`cpp:326-401`](../../../../GEOM_VIEW/Renderable.cpp#L326)) compile **GL display lists** around **D3D8** draw calls. Display lists can't capture D3D8 commands; the lazy-compile logic runs but produces empty display lists. Real runtime issue preserved.
+3. **OpenGL display lists + D3D8 coexist.** `DrawOpaqueList`/`DrawTransparentList` ([`cpp:326-401`](../../../../foundation/GEOM_VIEW/Renderable.cpp#L326)) compile **GL display lists** around **D3D8** draw calls. Display lists can't capture D3D8 commands; the lazy-compile logic runs but produces empty display lists. Real runtime issue preserved.
 
 4. **Asymmetric invalidation:**
-   - `SetColor`/`SetAlpha` → unconditional full `Invalidate()` which deletes display lists ([`cpp:108,134`](../../../../GEOM_VIEW/Renderable.cpp#L108))
-   - `SetModelviewMatrix`/`SetEnabled` → only `m_pView->Invalidate()` if view attached, NOT full Invalidate ([`cpp:206,234`](../../../../GEOM_VIEW/Renderable.cpp#L206))
+   - `SetColor`/`SetAlpha` → unconditional full `Invalidate()` which deletes display lists ([`cpp:108,134`](../../../../foundation/GEOM_VIEW/Renderable.cpp#L108))
+   - `SetModelviewMatrix`/`SetEnabled` → only `m_pView->Invalidate()` if view attached, NOT full Invalidate ([`cpp:206,234`](../../../../foundation/GEOM_VIEW/Renderable.cpp#L206))
    - `SetCentroid` → NO invalidate at all (centroid is for sort ordering only)
 
    So `SetColor` invalidates display lists but `SetModelviewMatrix` doesn't, even though both visibly change the rendered output. Quirk preserved.

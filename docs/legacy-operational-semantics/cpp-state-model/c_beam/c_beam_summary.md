@@ -63,7 +63,7 @@ The mutators split by whether they propagate the observer notification:
 
 ## Cross-language references
 
-The modern descendant is **`dH::Beam` in [`RtModel/include/Beam.h`](../../../../RtModel/include/Beam.h)**. Inherits `itk::DataObject` (not `CModelObject`); the observer pattern is replaced by ITK's universal `Modified()`/`Update()` mechanism.
+The modern descendant is **`dH::Beam` in [`RtModel/include/Beam.h`](../../../../src/RtModel/include/Beam.h)**. Inherits `itk::DataObject` (not `CModelObject`); the observer pattern is replaced by ITK's universal `Modified()`/`Update()` mechanism.
 
 | `CBeam` mutator | `dH::Beam` counterpart | Classification |
 |---|---|---|

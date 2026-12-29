@@ -10,7 +10,7 @@
 
 > Source: [`diagrams/stm_primary.puml`](diagrams/stm_primary.puml)
 
-`OnCreate` is the heavy transition: it creates the toolbar, status bar, beam-param tab-control bar (with two embedded controls — Position and Collim), the object-explorer dialog bar (with the embedded `CObjectExplorer`), creates and configures the explorer font (Arial 18), registers the `CMesh→CSurfaceRenderable` and `CBeam→CBeamRenderable` tree-item class mappings, enables docking on three bars, and restores the last bar layout via `LoadBarState("ControlBars")`. All in one MFC framework callback at [`MainFrm.cpp:55-149`](../../../../VSIM_OGL/MainFrm.cpp#L55).
+`OnCreate` is the heavy transition: it creates the toolbar, status bar, beam-param tab-control bar (with two embedded controls — Position and Collim), the object-explorer dialog bar (with the embedded `CObjectExplorer`), creates and configures the explorer font (Arial 18), registers the `CMesh→CSurfaceRenderable` and `CBeam→CBeamRenderable` tree-item class mappings, enables docking on three bars, and restores the last bar layout via `LoadBarState("ControlBars")`. All in one MFC framework callback at [`MainFrm.cpp:55-149`](../../../../foundation/VSIM_OGL/MainFrm.cpp#L55).
 
 `OnClose` saves the bar layout via `SaveBarState("ControlBars")` then forwards to `CFrameWnd::OnClose`. The destructor deletes `m_pExplorerFont`.
 
@@ -34,7 +34,7 @@ The bar-toggle event `on_bar_check(BarId)` is parameterized so cross-class queri
 
 ### Stale fields
 
-`m_bViewLightpatch` (init `FALSE`) and `m_bViewBeam` (init `TRUE`) at [`MainFrm.h:64-65`](../../../../VSIM_OGL/MainFrm.h#L64) are initialized in the ctor and **never read or written elsewhere**. The `ID_VIEW_BEAM`/`ID_VIEW_LIGHTPATCH` toggles are owned by `CSimView` instead. Preserved here verbatim for memory-layout fidelity.
+`m_bViewLightpatch` (init `FALSE`) and `m_bViewBeam` (init `TRUE`) at [`MainFrm.h:64-65`](../../../../foundation/VSIM_OGL/MainFrm.h#L64) are initialized in the ctor and **never read or written elsewhere**. The `ID_VIEW_BEAM`/`ID_VIEW_LIGHTPATCH` toggles are owned by `CSimView` instead. Preserved here verbatim for memory-layout fidelity.
 
 ## 3. Event → Predicate Transformation Map
 

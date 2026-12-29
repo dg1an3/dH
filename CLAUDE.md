@@ -11,6 +11,15 @@ The system consists of:
 - **Brimstone**: MFC-based Windows GUI application for visualization and user interaction
 - **Python utilities**: ITK-based scripts for processing CT density volumes
 
+Top-level folders:
+- `src/`: the C++ projects (RtModel, Graph, Brimstone, RtModelSmokeTest, WarpTps, and XMLLogging, a header Brimstone uses)
+- `python/`, `notebook_zoo/`: Python package, notebooks
+- `foundation/`: legacy support libraries (VecMat, GEOM_*, OptimizeN, ...)
+- `tools/`: specialized utilities (EGSnrc, PenBeam_indens, DivFluence, ...)
+- `archive/`: superseded copies (`*_original`, RT_MODEL, CVSROOT)
+
+The Visual Studio 6/2003/2005 projects in the last three are kept for reference and do not build.
+
 ## Building the Project
 
 This is a Visual Studio C++ project using the `.sln` (solution) format.
@@ -36,8 +45,8 @@ cmake --preset macos-arm64
 cmake --build --preset macos-arm64
 ctest --preset macos-arm64
 ```
-Win32/MSVC names used by RtModel are mapped in `RtModel/include/Platform.h`.
-Region masks come from `RtModel/include/PolygonRaster.h` instead of GDI.
+Win32/MSVC names used by RtModel are mapped in `src/RtModel/include/Platform.h`.
+Region masks come from `src/RtModel/include/PolygonRaster.h` instead of GDI.
 Kernel `.dat` files are read from the executable's directory, or from
 `BRIMSTONE_KERNEL_DIR` if set.
 
@@ -86,15 +95,15 @@ PlanOptimizer
 - `Beam` - Treatment beam with pencil beamlets and intensity map
 
 **Optimization:**
-- `DynamicCovarianceOptimizer` (`RtModel/ConjGradOptimizer.cpp`) - Conjugate gradient with adaptive variance and optional free energy calculation
-- `Prescription` (`RtModel/Prescription.cpp`) - Objective function coordinating weighted sum of structure terms
-- `KLDivTerm` (`RtModel/KLDivTerm.cpp`) - Minimizes `KL(P_calc || P_target)` between calculated and target DVHs
+- `DynamicCovarianceOptimizer` (`src/RtModel/ConjGradOptimizer.cpp`) - Conjugate gradient with adaptive variance and optional free energy calculation
+- `Prescription` (`src/RtModel/Prescription.cpp`) - Objective function coordinating weighted sum of structure terms
+- `KLDivTerm` (`src/RtModel/KLDivTerm.cpp`) - Minimizes `KL(P_calc || P_target)` between calculated and target DVHs
 - `VOITerm` - Base class for structure-specific optimization constraints
 
 **Dose Calculation:**
 - `BeamDoseCalc` - Pencil beam TERMA calculation via ray-tracing
 - `SphereConvolve` - Energy kernel convolution using spherical coordinate LUTs
-- `EnergyDepKernel` - Pre-computed energy deposition kernel (see `*.dat` files in Brimstone/)
+- `EnergyDepKernel` - Pre-computed energy deposition kernel (see `*.dat` files in src/Brimstone/)
 
 **Histogram Processing:**
 - `Histogram` - Dose-volume histogram with adaptive Gaussian convolution
@@ -143,28 +152,28 @@ MFC Single Document Interface (SDI) pattern:
 - Beamlet generation command
 - Multi-threaded optimization launch
 - DVH graph display
-- Plan save / load (`.brim` files, see `RtModel/PlanFile.h`): CT density, contours, beams, beamlets, weights, and prescription
+- Plan save / load (`.brim` files, see `src/RtModel/PlanFile.h`): CT density, contours, beams, beamlets, weights, and prescription
 
 ## Important File Locations
 
 **Core Optimization Algorithm:**
-- `RtModel/ConjGradOptimizer.h/cpp` - Conjugate gradient optimizer (lines 220-254: free energy calculation)
-- `RtModel/Prescription.h/cpp` - Objective function evaluation
-- `RtModel/KLDivTerm.h/cpp` - KL divergence computation
-- `RtModel/include/HistogramGradient.h` - Histogram derivatives
+- `src/RtModel/ConjGradOptimizer.h/cpp` - Conjugate gradient optimizer (lines 220-254: free energy calculation)
+- `src/RtModel/Prescription.h/cpp` - Objective function evaluation
+- `src/RtModel/KLDivTerm.h/cpp` - KL divergence computation
+- `src/RtModel/include/HistogramGradient.h` - Histogram derivatives
 
 **Dose Calculation:**
-- `RtModel/BeamDoseCalc.h/cpp` - TERMA ray-tracing
-- `RtModel/SphereConvolve.h/cpp` - Energy kernel convolution
+- `src/RtModel/BeamDoseCalc.h/cpp` - TERMA ray-tracing
+- `src/RtModel/SphereConvolve.h/cpp` - Energy kernel convolution
 
 **Multi-Scale Structure:**
-- `RtModel/include/PlanPyramid.h` - Pyramid management (4 levels)
-- `RtModel/PlanOptimizer.h/cpp` - High-level optimization orchestration
+- `src/RtModel/include/PlanPyramid.h` - Pyramid management (4 levels)
+- `src/RtModel/PlanOptimizer.h/cpp` - High-level optimization orchestration
 
 **Energy Kernels:**
-- `Brimstone/6MV_kernel.dat` - 6 MV photon beam kernel
-- `Brimstone/15MV_kernel.dat` - 15 MV photon beam kernel
-- `Brimstone/2MV_kernel.dat` - 2 MV photon beam kernel
+- `src/Brimstone/6MV_kernel.dat` - 6 MV photon beam kernel
+- `src/Brimstone/15MV_kernel.dat` - 15 MV photon beam kernel
+- `src/Brimstone/2MV_kernel.dat` - 2 MV photon beam kernel
 
 ## Development Guidelines
 
@@ -176,7 +185,7 @@ MFC Single Document Interface (SDI) pattern:
 3. Register with `Prescription::AddTerm()`
 
 **Modifying optimization parameters:**
-- Pyramid level sigmas: `DEFAULT_LEVELSIGMA[]` in `RtModel/PlanOptimizer.cpp:36` (5-entry array, 4 active — `PlanPyramid::MAX_SCALES = 4`)
+- Pyramid level sigmas: `DEFAULT_LEVELSIGMA[]` in `src/RtModel/PlanOptimizer.cpp:36` (5-entry array, 4 active — `PlanPyramid::MAX_SCALES = 4`)
 - Convergence tolerances: `CG_TOLERANCE[]` per pyramid level
 - Histogram kernel width: `GBINS_KERNEL_WIDTH` in Histogram
 - Adaptive variance: Controlled by `DynamicCovarianceOptimizer::m_vAdaptVariance`

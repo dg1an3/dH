@@ -48,7 +48,7 @@ Both quirks exist because the original author made `m_projection` derivable but 
 
 ## Cross-language references
 
-**No direct modern descendant.** The Brimstone 2008+ rewrite eliminates the standalone `CTreatmentMachine` abstraction. Machine geometry is encoded implicitly inside `BeamDoseCalc` and the `EnergyDepKernel` data files ([`Brimstone/6MV_kernel.dat`](../../../../Brimstone/6MV_kernel.dat), [`Brimstone/15MV_kernel.dat`](../../../../Brimstone/15MV_kernel.dat), [`Brimstone/2MV_kernel.dat`](../../../../Brimstone/2MV_kernel.dat)). The kernels bake in source-axis distance, beam energy spectrum, and dose deposition characteristics monolithically.
+**No direct modern descendant.** The Brimstone 2008+ rewrite eliminates the standalone `CTreatmentMachine` abstraction. Machine geometry is encoded implicitly inside `BeamDoseCalc` and the `EnergyDepKernel` data files ([`Brimstone/6MV_kernel.dat`](../../../../src/Brimstone/6MV_kernel.dat), [`Brimstone/15MV_kernel.dat`](../../../../src/Brimstone/15MV_kernel.dat), [`Brimstone/2MV_kernel.dat`](../../../../src/Brimstone/2MV_kernel.dat)). The kernels bake in source-axis distance, beam energy spectrum, and dose deposition characteristics monolithically.
 
 This is one of the cleaner cases of **intentional divergence** in the historical → modern transition: the older code's "machine geometry as parameters on a class" abstraction was abandoned in favor of "machine geometry as opaque kernel data." The two stale-projection quirks above were among the motivating frustrations — neither exists in the modern stack because there's no separate object that could go stale.
 

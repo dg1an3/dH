@@ -13,7 +13,7 @@ if [ -z "$INPUT_FILE" ] || [ -z "$OUTPUT_FILE" ]; then
     echo "Converts EGSnrc 3ddose output to Brimstone binary kernel format"
     echo ""
     echo "Example:"
-    echo "  $0 output/6MV_kernel.3ddose ../Brimstone/6MV_kernel.dat"
+    echo "  $0 output/6MV_kernel.3ddose ../../src/Brimstone/6MV_kernel.dat"
     exit 1
 fi
 

@@ -68,7 +68,7 @@ add_executable(Brimstone WIN32
 
 target_include_directories(Brimstone PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/XMLLogging        # header-only use (XMLLogging.h)
+    ${CMAKE_SOURCE_DIR}/src/XMLLogging    # header-only use (XMLLogging.h)
     ${WEBVIEW2_INCLUDE_DIR}
 )
 

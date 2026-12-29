@@ -22,7 +22,7 @@ CREATE_NEW_PROCESS_GROUP = 0x00000200
 def main():
     proc = subprocess.Popen(
         [EXE],
-        cwd=os.path.join(REPO, "Brimstone"),
+        cwd=os.path.join(REPO, "src", "Brimstone"),
         creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
         close_fds=True,
     )

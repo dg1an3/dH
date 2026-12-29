@@ -40,7 +40,7 @@ EGSnrc/
 ### 1. Build the Docker Image
 
 ```bash
-cd EGSnrc
+cd tools/EGSnrc
 docker-compose build
 ```
 
@@ -242,7 +242,7 @@ A template conversion script is provided in `scripts/convert_kernel.sh`. This ne
 
 Examine Brimstone kernel reader:
 ```cpp
-// See: RtModel/EnergyDepKernel.cpp
+// See: src/RtModel/EnergyDepKernel.cpp
 void CEnergyDepKernel::LoadKernel()
 {
     // Understand binary format structure
@@ -328,13 +328,13 @@ cat /work/input/6MV_kernel_template.egsinp
 ## Integration with Brimstone
 
 Generated kernels are used by:
-- `RtModel/EnergyDepKernel.cpp` - Kernel loading and lookup
-- `RtModel/SphereConvolve.cpp` - Spherical convolution
-- `RtModel/BeamDoseCalc.cpp` - Dose calculation
+- `src/RtModel/EnergyDepKernel.cpp` - Kernel loading and lookup
+- `src/RtModel/SphereConvolve.cpp` - Spherical convolution
+- `src/RtModel/BeamDoseCalc.cpp` - Dose calculation
 
 Kernels stored in:
 ```
-Brimstone/
+src/Brimstone/
 ├── 6MV_kernel.dat
 ├── 15MV_kernel.dat
 └── 2MV_kernel.dat

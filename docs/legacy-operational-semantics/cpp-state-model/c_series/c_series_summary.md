@@ -2,7 +2,7 @@
 
 `CSeries` is a `CDocument` subclass in the VSIM_OGL CT-simulator prototype (~2001) holding a CT volume and the anatomical structures contoured on it. This is the **glue-light** form of the formal-modeling deliverable — pure record schema + mutator alphabet, no `step//2` LTS, because there are no meaningful states-and-transitions to capture (just field assignments and serialization in/out).
 
-See `DEVELOPMENT_TIMELINE.md` Part 7 for the rationale: the full ALGT 5-file deliverable is overkill for record-only classes, so glue-light targets get this slim format. The schema is here for **composition** (other LTSs reference `CSeries` as an opaque atom but field-level queries need the schema) and for the **bisimilarity claim** against the modern descendant `dH::Series` at [RtModel/include/Series.h](../../../../RtModel/include/Series.h).
+See `DEVELOPMENT_TIMELINE.md` Part 7 for the rationale: the full ALGT 5-file deliverable is overkill for record-only classes, so glue-light targets get this slim format. The schema is here for **composition** (other LTSs reference `CSeries` as an opaque atom but field-level queries need the schema) and for the **bisimilarity claim** against the modern descendant `dH::Series` at [RtModel/include/Series.h](../../../../src/RtModel/include/Series.h).
 
 ## Record schema
 
@@ -46,7 +46,7 @@ The first three are MFC framework hooks; the last four are direct API surface. T
 
 ## Cross-language references
 
-The natural bisimilarity counterpart is **`dH::Series` in [`RtModel/include/Series.h`](../../../../RtModel/include/Series.h)**. The modern version replaces `CObArray` with ITK smart-pointer aggregates, splits the volume into a `Density` (CT) volume, and adds a structures list typed as `vector<dH::Structure::Pointer>`. The mutator alphabet aligns:
+The natural bisimilarity counterpart is **`dH::Series` in [`RtModel/include/Series.h`](../../../../src/RtModel/include/Series.h)**. The modern version replaces `CObArray` with ITK smart-pointer aggregates, splits the volume into a `Density` (CT) volume, and adds a structures list typed as `vector<dH::Structure::Pointer>`. The mutator alphabet aligns:
 
 | `CSeries` mutator | `dH::Series` counterpart |
 |---|---|

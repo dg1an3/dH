@@ -9,26 +9,26 @@ services:
   #############################################################################
   penbeam:
     build:
-      context: ./PenBeam_indens
+      context: ./tools/PenBeam_indens
       dockerfile: Dockerfile
     image: penbeam_indens:latest
     container_name: penbeam_indens
     volumes:
-      - ./PenBeam_indens/code/coni:/app/code/coni
-      - ./PenBeam_indens/code/cono:/app/code/cono
-      - ./PenBeam_indens/code/penbeam_input.txt:/app/code/penbeam_input.txt:ro
+      - ./tools/PenBeam_indens/code/coni:/app/code/coni
+      - ./tools/PenBeam_indens/code/cono:/app/code/cono
+      - ./tools/PenBeam_indens/code/penbeam_input.txt:/app/code/penbeam_input.txt:ro
     working_dir: /app
     command: sh -c "./convolve_main < code/penbeam_input.txt"
 
   penbeam-dev:
     build:
-      context: ./PenBeam_indens
+      context: ./tools/PenBeam_indens
       dockerfile: Dockerfile
       target: builder
     image: penbeam_indens:dev
     container_name: penbeam_indens_dev
     volumes:
-      - ./PenBeam_indens:/build
+      - ./tools/PenBeam_indens:/build
     working_dir: /build
     stdin_open: true
     tty: true
@@ -39,15 +39,15 @@ services:
   #############################################################################
   egsnrc:
     build:
-      context: ./EGSnrc
+      context: ./tools/EGSnrc
       dockerfile: Dockerfile
     image: egsnrc:latest
     container_name: egsnrc
     volumes:
-      - ./EGSnrc/input:/work/input:ro
-      - ./EGSnrc/output:/work/output
-      - ./EGSnrc/pegs4:/work/pegs4
-      - ./Brimstone:/brimstone_kernels
+      - ./tools/EGSnrc/input:/work/input:ro
+      - ./tools/EGSnrc/output:/work/output
+      - ./tools/EGSnrc/pegs4:/work/pegs4
+      - ./src/Brimstone:/brimstone_kernels
     working_dir: /work
     stdin_open: true
     tty: true
@@ -55,14 +55,14 @@ services:
 
   egsnrc-dev:
     build:
-      context: ./EGSnrc
+      context: ./tools/EGSnrc
       dockerfile: Dockerfile
       target: builder
     image: egsnrc:dev
     container_name: egsnrc_dev
     volumes:
-      - ./EGSnrc:/work
-      - ./Brimstone:/brimstone_kernels
+      - ./tools/EGSnrc:/work
+      - ./src/Brimstone:/brimstone_kernels
     working_dir: /work
     stdin_open: true
     tty: true
@@ -75,14 +75,14 @@ services:
   # Kernel conversion service
   kernel-convert:
     build:
-      context: ./EGSnrc
+      context: ./tools/EGSnrc
       dockerfile: Dockerfile
     image: egsnrc:latest
     container_name: kernel_converter
     volumes:
-      - ./EGSnrc/output:/work/output:ro
-      - ./Brimstone:/brimstone_kernels
-      - ./EGSnrc/scripts:/opt/scripts
+      - ./tools/EGSnrc/output:/work/output:ro
+      - ./src/Brimstone:/brimstone_kernels
+      - ./tools/EGSnrc/scripts:/opt/scripts
     working_dir: /work
     entrypoint: ["/opt/scripts/convert_kernel.sh"]
 
@@ -96,7 +96,7 @@ volumes:
     driver_opts:
       type: none
       o: bind
-      device: ./Brimstone
+      device: ./src/Brimstone
 
 #############################################################################
 # Networks (optional, for service isolation)

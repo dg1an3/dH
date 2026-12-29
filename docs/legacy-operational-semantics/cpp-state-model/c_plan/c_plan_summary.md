@@ -48,7 +48,7 @@
 
 ## Cross-language references
 
-The modern descendant **`dH::Plan` in [`RtModel/include/Plan.h`](../../../../RtModel/include/Plan.h)** drops `CDocument` entirely (it's an `itk::DataObject`). The mutator alphabet diverges in three structured ways:
+The modern descendant **`dH::Plan` in [`RtModel/include/Plan.h`](../../../../src/RtModel/include/Plan.h)** drops `CDocument` entirely (it's an `itk::DataObject`). The mutator alphabet diverges in three structured ways:
 
 | `CPlan` mutator | `dH::Plan` counterpart | Classification |
 |---|---|---|

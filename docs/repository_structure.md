@@ -1,5 +1,13 @@
 # dH Repository Structure - Solutions, Projects, Applications, and Libraries
 
+The folders named below are in one of four places:
+
+- `src/`: Brimstone, RtModel, Graph, RtModelSmokeTest, WarpTps, XMLLogging
+- `foundation/`: VecMat, MTL, FTL, GEOM_BASE, GEOM_MODEL, GEOM_VIEW, MODEL_BASE,
+  OPTIMIZER_BASE, OptimizeN, OGL_BASE, GUI_BASE, RT_VIEW, VSIM_MODEL, VSIM_OGL
+- `tools/`: GenImaging, DivFluence, PenBeamEdit, PenBeam_indens, FieldCOM, EGSnrc
+- `archive/`: Brimstone_original, Graph_original, VecMat_original, RT_MODEL, CVSROOT
+
 ## Main Production System
 
 ```
@@ -170,13 +178,13 @@ Utility Layer:
 
 ### Solutions: 9
 - **Brimstone_src.sln** (main production)
-- Brimstone/Brimstone.sln (alternate)
-- Brimstone_original/Brimstone.sln
-- FTL/FTL.sln
-- GEOM_MODEL/TestRegion/Test_GEOM_MODEL.sln
-- MTL/TestMTL/TestMTL.sln
-- OptimizeN/Test/OPTIMIZER_BASE_Test.sln
-- RT_MODEL/TestHisto/TestHisto.sln
+- src/Brimstone/Brimstone.sln (alternate)
+- archive/Brimstone_original/Brimstone.sln
+- foundation/FTL/FTL.sln
+- foundation/GEOM_MODEL/TestRegion/Test_GEOM_MODEL.sln
+- foundation/MTL/TestMTL/TestMTL.sln
+- foundation/OptimizeN/Test/OPTIMIZER_BASE_Test.sln
+- archive/RT_MODEL/TestHisto/TestHisto.sln
 - notebook_zoo/entropy_max.sln
 
 ### Applications: 25 total

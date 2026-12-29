@@ -142,7 +142,7 @@ A consolidated [File Formats](#file-formats-used) section follows the inventory.
 - **Depended on by:** Legacy viewer apps (Brimstone_original / Graph_original lineage)
 
 ### OPTIMIZER_BASE — Base optimization framework
-- **Type:** Header-only (legacy `.vcproj`, lives under OptimizeN/)
+- **Type:** Header-only (legacy `.vcproj`, lives under foundation/OptimizeN/)
 - **Purpose:** 1-D line-search optimizers (Brent, Powell, conjugate gradient) as generic templates.
 - **Dependencies:** MFC (`afxtempl.h`).
 - **Data I/O:** None.
@@ -299,9 +299,9 @@ A consolidated [File Formats](#file-formats-used) section follows the inventory.
 | `CMakeLists.txt` (root + per-project) | Modern cross-platform build (RtModel, Graph, Brimstone, XMLLogging, GEOM_MODEL, OptimizeN, MTL/FTL) |
 | `packages/` | NuGet download location (Intel IPP, OpenMP, TBB) |
 | `NuGet.Config` | NuGet source/destination config |
-| `CVSROOT/` | Legacy CVS metadata (historical artifact, inactive) |
+| `archive/CVSROOT/` | Legacy CVS metadata (historical artifact, inactive) |
 | `x64/`, `build/` | Build output artifacts (no source) |
-| `Brimstone_original/`, `Graph_original/` | Archived earlier copies of Brimstone/Graph |
+| `archive/Brimstone_original/`, `archive/Graph_original/`, `archive/VecMat_original/` | Archived earlier copies of Brimstone/Graph |
 
 ---
 

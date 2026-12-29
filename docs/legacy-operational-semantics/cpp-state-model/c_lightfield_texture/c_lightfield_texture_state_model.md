@@ -21,21 +21,21 @@ The texture toggles between `unbound` (no CBeam attached, surface empty) and `bo
 | Field | Type | Source |
 |---|---|---|
 | `win` | `TextureMode` | LTS-level |
-| `pbeam` | `CBeam*` \| `none` | [`LightfieldTexture.h:29`](../../../../RT_VIEW/include/LightfieldTexture.h#L29) |
-| `texture_width` / `_height` | `int` | [`LightfieldTexture.cpp:75`](../../../../RT_VIEW/LightfieldTexture.cpp#L75) (`SetWidthHeight(512, 512)`) |
+| `pbeam` | `CBeam*` \| `none` | [`LightfieldTexture.h:29`](../../../../foundation/RT_VIEW/include/LightfieldTexture.h#L29) |
+| `texture_width` / `_height` | `int` | [`LightfieldTexture.cpp:75`](../../../../foundation/RT_VIEW/LightfieldTexture.cpp#L75) (`SetWidthHeight(512, 512)`) |
 | `texture_rendered` | `bool` | derived from OnBeamChanged completion |
-| `field_rect_drawn` | `bool` | [`LightfieldTexture.cpp:95`](../../../../RT_VIEW/LightfieldTexture.cpp#L95) |
-| `blocks_drawn_count` | `int` | [`LightfieldTexture.cpp:100-115`](../../../../RT_VIEW/LightfieldTexture.cpp#L100) — always 0 (loop body commented out) |
-| `central_axis_drawn` | `bool` | [`LightfieldTexture.cpp:118-125`](../../../../RT_VIEW/LightfieldTexture.cpp#L118) |
-| `border_drawn` | `bool` | [`LightfieldTexture.cpp:130`](../../../../RT_VIEW/LightfieldTexture.cpp#L130) |
-| `projection_set` | `bool` | [`LightfieldTexture.cpp:135-156`](../../../../RT_VIEW/LightfieldTexture.cpp#L135) |
-| `observer_attached` | `bool` | [`LightfieldTexture.cpp:46-65`](../../../../RT_VIEW/LightfieldTexture.cpp#L46) |
+| `field_rect_drawn` | `bool` | [`LightfieldTexture.cpp:95`](../../../../foundation/RT_VIEW/LightfieldTexture.cpp#L95) |
+| `blocks_drawn_count` | `int` | [`LightfieldTexture.cpp:100-115`](../../../../foundation/RT_VIEW/LightfieldTexture.cpp#L100) — always 0 (loop body commented out) |
+| `central_axis_drawn` | `bool` | [`LightfieldTexture.cpp:118-125`](../../../../foundation/RT_VIEW/LightfieldTexture.cpp#L118) |
+| `border_drawn` | `bool` | [`LightfieldTexture.cpp:130`](../../../../foundation/RT_VIEW/LightfieldTexture.cpp#L130) |
+| `projection_set` | `bool` | [`LightfieldTexture.cpp:135-156`](../../../../foundation/RT_VIEW/LightfieldTexture.cpp#L135) |
+| `observer_attached` | `bool` | [`LightfieldTexture.cpp:46-65`](../../../../foundation/RT_VIEW/LightfieldTexture.cpp#L46) |
 
 ## 3. Source quirks preserved verbatim
 
-1. **NULL-deref hazard at SetBeam end.** [`cpp:64`](../../../../RT_VIEW/LightfieldTexture.cpp#L64) calls `OnBeamChanged(&GetBeam()->GetChangeEvent(), NULL)` to force initial render. `GetBeam()->GetChangeEvent()` dereferences without first checking that pBeam is non-null. The `OnBeamChanged` handler itself guards against null at cpp:70-73, but the *caller* doesn't guard the `GetChangeEvent()` deref. If `SetBeam(NULL)` is called when no beam was previously attached, this is a safe path (the early `if (m_pBeam != NULL) RemoveObserver` skip means we go to assignment then to `if (m_pBeam != NULL) AddObserver` skip then to the unconditional `OnBeamChanged(GetBeam()->GetChangeEvent(),...)` — which dereferences). Real bug, preserved verbatim.
+1. **NULL-deref hazard at SetBeam end.** [`cpp:64`](../../../../foundation/RT_VIEW/LightfieldTexture.cpp#L64) calls `OnBeamChanged(&GetBeam()->GetChangeEvent(), NULL)` to force initial render. `GetBeam()->GetChangeEvent()` dereferences without first checking that pBeam is non-null. The `OnBeamChanged` handler itself guards against null at cpp:70-73, but the *caller* doesn't guard the `GetChangeEvent()` deref. If `SetBeam(NULL)` is called when no beam was previously attached, this is a safe path (the early `if (m_pBeam != NULL) RemoveObserver` skip means we go to assignment then to `if (m_pBeam != NULL) AddObserver` skip then to the unconditional `OnBeamChanged(GetBeam()->GetChangeEvent(),...)` — which dereferences). Real bug, preserved verbatim.
 
-2. **Block-rendering loop body entirely commented out** at [`cpp:102-114`](../../../../RT_VIEW/LightfieldTexture.cpp#L102):
+2. **Block-rendering loop body entirely commented out** at [`cpp:102-114`](../../../../foundation/RT_VIEW/LightfieldTexture.cpp#L102):
    ```cpp
    for (int nAt = 0; nAt < GetBeam()->GetBlockCount(); nAt++)
    {
@@ -44,7 +44,7 @@ The texture toggles between `unbound` (no CBeam attached, surface empty) and `bo
    ```
    The loop iterates `GetBlockCount()` times but does nothing. The polygon-block rendering was the original feature; the iteration count is preserved (and observable via TRACE in some debug build) but has no visual effect.
 
-3. **Two commented-out `glMultMatrix` calls** at [`cpp:147,154`](../../../../RT_VIEW/LightfieldTexture.cpp#L147). Replaced by direct CMatrixD multiplication with mTex. The OpenGL-style direct-state-API was abandoned for a more functional matrix-composition pattern.
+3. **Two commented-out `glMultMatrix` calls** at [`cpp:147,154`](../../../../foundation/RT_VIEW/LightfieldTexture.cpp#L147). Replaced by direct CMatrixD multiplication with mTex. The OpenGL-style direct-state-API was abandoned for a more functional matrix-composition pattern.
 
 4. **PEN_THICKNESS = TEX_RESOLUTION / 100 = 5 pixels** (hard-coded constant). The line thickness is proportional to the resolution — a 1024-resolution texture would have 10-pixel pens.
 

@@ -20,8 +20,8 @@
 |---|---|---|
 | `win` | `MachineMode` | LTS-level |
 | `pbeam` | `CBeam*` \| `none` | accessed via `GetObject()` per `CRenderable` base |
-| `wireframe_mode` | `bool` (always FALSE) | [`MachineRenderable.h:53`](../../../../RT_VIEW/include/MachineRenderable.h#L53) — **dead code marker** |
-| `observer_attached` | `bool` | [`MachineRenderable.cpp:79-93`](../../../../RT_VIEW/MachineRenderable.cpp#L79) |
+| `wireframe_mode` | `bool` (always FALSE) | [`MachineRenderable.h:53`](../../../../foundation/RT_VIEW/include/MachineRenderable.h#L53) — **dead code marker** |
+| `observer_attached` | `bool` | [`MachineRenderable.cpp:79-93`](../../../../foundation/RT_VIEW/MachineRenderable.cpp#L79) |
 | `table_drawn` / `gantry_drawn` / `collimator_drawn` | `bool` | per-frame markers |
 | `sad_cached` / `scd_cached` / `axis_to_collim_cached` / `gantry_angle_cached` | `double` \| `none` | recomputed per-frame from CBeam in DrawTransparent |
 
@@ -29,9 +29,9 @@
 
 `m_bWireFrame` is the most striking preserved quirk in this control:
 
-- Declared at [`MachineRenderable.h:53`](../../../../RT_VIEW/include/MachineRenderable.h#L53)
-- Initialized to `FALSE` in the constructor at [`cpp:35`](../../../../RT_VIEW/MachineRenderable.cpp#L35)
-- Read once at [`cpp:107`](../../../../RT_VIEW/MachineRenderable.cpp#L107) in `DrawOpaque`
+- Declared at [`MachineRenderable.h:53`](../../../../foundation/RT_VIEW/include/MachineRenderable.h#L53)
+- Initialized to `FALSE` in the constructor at [`cpp:35`](../../../../foundation/RT_VIEW/MachineRenderable.cpp#L35)
+- Read once at [`cpp:107`](../../../../foundation/RT_VIEW/MachineRenderable.cpp#L107) in `DrawOpaque`
 - **Never written anywhere else**
 
 So `DrawOpaque`'s entire body is dead code: the `if (m_bWireFrame)` branch is always false; there is no else branch. The "wireframe vs solid rendering mode" advertised by the implementation is non-functional in this build.
@@ -42,11 +42,11 @@ So `DrawOpaque`'s entire body is dead code: the `if (m_bWireFrame)` branch is al
 
 1. **`m_bWireFrame` dead code** — see Section 3.
 
-2. **DrawTransparent is the only rendering path.** [`cpp:137-156`](../../../../RT_VIEW/MachineRenderable.cpp#L137) unconditionally draws table + gantry + collimator. The MFC `CRenderable` framework still calls `DrawOpaque` first (for the opaque-pass), but it does nothing.
+2. **DrawTransparent is the only rendering path.** [`cpp:137-156`](../../../../foundation/RT_VIEW/MachineRenderable.cpp#L137) unconditionally draws table + gantry + collimator. The MFC `CRenderable` framework still calls `DrawOpaque` first (for the opaque-pass), but it does nothing.
 
-3. **Observer callback is `Invalidate`**, not a custom `OnBeamChanged`. At [`cpp:91-92`](../../../../RT_VIEW/MachineRenderable.cpp#L91), the AddObserver registers `CRenderable::Invalidate` as the callback. Every CBeam GetChangeEvent fire just marks this renderable as needing redraw on the next frame — synchronous re-render is *not* triggered. Compare to `CLightfieldTexture` which registers a custom `OnBeamChanged` that re-renders synchronously.
+3. **Observer callback is `Invalidate`**, not a custom `OnBeamChanged`. At [`cpp:91-92`](../../../../foundation/RT_VIEW/MachineRenderable.cpp#L91), the AddObserver registers `CRenderable::Invalidate` as the callback. Every CBeam GetChangeEvent fire just marks this renderable as needing redraw on the next frame — synchronous re-render is *not* triggered. Compare to `CLightfieldTexture` which registers a custom `OnBeamChanged` that re-renders synchronously.
 
-4. **`SetBeam` is a one-line wrapper around `SetObject`.** [`cpp:63-66`](../../../../RT_VIEW/MachineRenderable.cpp#L63). Both events are exposed in the LTS so cross-class queries can use either name.
+4. **`SetBeam` is a one-line wrapper around `SetObject`.** [`cpp:63-66`](../../../../foundation/RT_VIEW/MachineRenderable.cpp#L63). Both events are exposed in the LTS so cross-class queries can use either name.
 
 5. **No SAD/SCD caching.** Both DrawOpaque and DrawTransparent re-fetch `GetTreatmentMachine()->GetSAD()` and `GetSCD()` every frame, despite these values being constant between SetBeam calls. The `_cached` fields in the LTS state are descriptive (per-frame derivations recorded), not behavioral (no caching mechanism in source).
 
@@ -63,6 +63,6 @@ So `DrawOpaque`'s entire body is dead code: the `if (m_bWireFrame)` branch is al
 
 ### Cross-language references
 
-The natural counterpart in modern Brimstone is **absent** — the modern stack does not render a 3-D machine geometry. Brimstone is a 2-D dose-planning UI; the room's-eye view with full machine rendering was a VSim CT-simulator feature that wasn't preserved. The kernel data files at [`Brimstone/6MV_kernel.dat`](../../../../Brimstone/6MV_kernel.dat) etc. encode beam-energy characteristics implicitly without needing a 3-D machine model.
+The natural counterpart in modern Brimstone is **absent** — the modern stack does not render a 3-D machine geometry. Brimstone is a 2-D dose-planning UI; the room's-eye view with full machine rendering was a VSim CT-simulator feature that wasn't preserved. The kernel data files at [`Brimstone/6MV_kernel.dat`](../../../../src/Brimstone/6MV_kernel.dat) etc. encode beam-energy characteristics implicitly without needing a 3-D machine model.
 
 This is one of the cleanest cases of intentional divergence in the historical → modern transition: machine geometry as a renderable abstraction was abandoned in favor of machine geometry as opaque kernel data. The two preserved-quirks here (dead `m_bWireFrame` and absent SAD/SCD caching) are typical of features that were never quite finished before the abstraction was dropped.
