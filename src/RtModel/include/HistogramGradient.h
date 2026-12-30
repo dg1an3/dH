@@ -23,9 +23,6 @@ public:
 	// called when region updated -- also updates the region for each group
 	virtual void OnRegionChanged();
 
-	const CVectorN<>* vInput;
-	const CVectorN<>* vInputTrans;
-
 protected:
 	// helpers
 

@@ -41,7 +41,7 @@ For each pyramid level (coarse → fine):
 |-----------|----------|-------|---------|
 | `DEFAULT_LEVELSIGMA[]` | `PlanOptimizer.cpp:36` | 8.0, 3.2, 1.3, 0.5 | Pyramid voxel spacing |
 | `GBINS_KERNEL_WIDTH` | `Histogram.h` | 8.0 | Histogram convolution kernel |
-| `varMin/varMax` | `Prescription.cpp` | 0.01 | Adaptive variance bounds |
+| `varMin/varMax` | `PlanOptimizer.cpp` | 0.25, 1.5 × (0.2 / level sigma)² | Adaptive variance bounds |
 | `SIGMOID_SCALE` | `Prescription.cpp:14` | 0.2 | Parameter transformation |
 
 ---

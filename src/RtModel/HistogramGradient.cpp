@@ -2,7 +2,6 @@
 // $Id: HistogramGradient.cpp 619 2009-03-01 17:43:35Z dglane001 $
 #include "stdafx.h"
 #include "HistogramGradient.h"
-#include <SigmoidParams.h>
 #include <itkResampleImageFilter.h>
 #include <itkAffineTransform.h>
 
@@ -12,8 +11,6 @@
 
 //////////////////////////////////////////////////////////////////////
 CHistogramWithGradient::CHistogramWithGradient()
-: vInput(NULL)
-, vInputTrans(NULL)
 {
 	m_groupVolBinScaled = VolumeReal::New();
 }
@@ -247,33 +244,9 @@ const CVectorN<>&
 			assert(arr_dGBinsVarMax.GetDim() == arr_dGBinsVarMin.GetDim());
 
 
-			// determine variance using dSigmoid
-			REAL varSlope = 1.0;
-			REAL varWeight = 1.0;
-			// was a bare 0.5 annotated "should get this from the registry".
-			//	BRIMSTONE_INPUT_SCALE now reaches here too, so a swept steepness
-			//	moves this variance correction in step with the transform in
-			//	Prescription. With the env unset this still falls back to 0.5
-			//	independently of the registry -- see the caveat in SigmoidParams.h.
-			const REAL m_inputScale = dH::GetInputScale(0.5);
-			// was a local copy of the literal 0.2, annotated "should get this
-			//	from Prescription" -- now actually shared with it, so the two
-			//	cannot drift apart. See SigmoidParams.h.
-			const REAL SIGMOID_SCALE = dH::GetSigmoidScale();
-			// calculate variance adjustment due to sigmoid transform
-			varSlope = 
-				SIGMOID_SCALE * dSigmoid<REAL>((*vInput)[nAt_dBin], m_inputScale);
-
-			// this is equivalent to scaling the level sigma's so that their current
-			//	value is the equal to that at optimizer value -4.0
-			varSlope /= SIGMOID_SCALE * dSigmoid<REAL>(0.0, m_inputScale);
-
-			// compute the variance adjustment for the beamlet weight
-			varWeight = (*vInputTrans)[nAt_dBin];
-
-			// normalize so that beamlet weight at scale / 2 is 1.0
-			varWeight /= SIGMOID_SCALE / 2.0;
-			REAL actVar = (*m_pAV)[nAt_dBin] * varSlope * varSlope * varWeight * varWeight;
+			// the variance that the objective used for this beamlet: Prescription has
+			//	already corrected it for the transform's slope and the beamlet weight
+			const REAL actVar = (*m_pAV)[nAt_dBin];
 
 			REAL fracMax = (actVar - m_varMin) / (m_varMax - m_varMin);
 			fracMax = __min(fracMax, 1.0);

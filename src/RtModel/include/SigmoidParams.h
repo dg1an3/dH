@@ -25,7 +25,8 @@ namespace dH
 //	together: Prescription applies the transform, HistogramGradient applies the
 //	matching adaptive-variance correction. If they disagree, the variance
 //	correction silently stops matching the transform it is correcting for. Route
-//	every use through here.
+//	every use through here. (HistogramGradient has since dropped its own
+//	correction: Prescription hands it the variance already corrected.)
 //
 // The value cancels exactly out of the adaptive-variance arithmetic --
 //	varSlope divides scale*dSigmoid(x) by scale*dSigmoid(0), and varWeight
@@ -58,17 +59,10 @@ inline REAL GetSigmoidScale()
 //	therefore moves the parameterization and the variance normalization together,
 //	and results are confounded between the two.
 //
-// The caller supplies the fallback because the two call sites disagreed on where
-//	the default comes from: Prescription reads the registry
-//	(GetProfileReal("Prescription","InputScale",0.5)), while HistogramGradient
-//	hardcoded 0.5 with a "should get this from the registry" note. GetProfileReal
+// The caller supplies the fallback: Prescription reads it from the registry
+//	(GetProfileReal("Prescription","InputScale",0.5)). GetProfileReal
 //	is #ifdef __AFXWIN_H__-guarded and needs a live CWinApp, so pulling it in here
 //	would put an MFC dependency into every consumer of this header.
-//
-// CAVEAT: this unifies the ENV path only. With BRIMSTONE_INPUT_SCALE unset, the
-//	two call sites still take their own fallbacks -- so setting the *registry*
-//	value alone moves Prescription's transform while HistogramGradient's variance
-//	correction silently stays at 0.5. Sweep via the env var, not the registry.
 ///////////////////////////////////////////////////////////////////////////////
 inline REAL GetInputScale(REAL fallback)
 {

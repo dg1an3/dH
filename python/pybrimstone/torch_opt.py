@@ -19,11 +19,9 @@ This is a prototype. It does not update the adaptive variance during the
 optimization as DynamicCovarianceOptimizer does, but holds it at the starting
 value, and it does not include the entropy term.
 
-The objective matches the C++ one to about 6 digits, but the gradients differ by
-up to 30%. This one is exact. The C++ one mixes the two histogram kernels
-differently than the C++ objective does: Prescription::SetGBinVar sets the
-histograms' minimum variance to 0.01, but the optimizer then sets the
-prescription's back to the level's own (InitializeDynamicCovariance).
+The objective matches the C++ one to about 6 digits, but the gradients can differ
+by about 10%. This one is exact. The C++ one treats the adaptive variance as
+constant, though it depends on the beamlet weights.
 """
 
 from __future__ import annotations
