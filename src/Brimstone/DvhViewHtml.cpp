@@ -28,6 +28,7 @@ const wchar_t* g_dvhViewHtml = LR"HTML(<!doctype html>
   .row.drag{opacity:.4}
   .row .sw{width:12px;height:12px;border-radius:2px;flex:0 0 auto;cursor:pointer;border:1px solid #000}
   .row .nm{flex:2 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row.empty .nm{color:var(--dim);font-style:italic}
   .row input{flex:1 1 0;min-width:0;width:100%;box-sizing:border-box;background:#0e0e14;
     color:var(--txt);border:1px solid #26262f;border-radius:2px;font:11px monospace;padding:1px 3px}
   .row input.w{color:#ffd479}
@@ -65,6 +66,9 @@ const wchar_t* g_dvhViewHtml = LR"HTML(<!doctype html>
     var sw=document.createElement('div'); sw.className='sw'; sw.style.background=s.color;
     sw.title='color'; sw.onclick=function(e){e.stopPropagation(); pickColor(s.id, s.color);};
     var nm=document.createElement('div'); nm.className='nm'; nm.textContent=s.name; nm.title=s.name;
+    if(s.empty){ row.classList.add('empty');
+      nm.title=s.name+': no DVH, because its region is empty or structures with precedence cover all of it.'
+        +' Drag it above them, or lower its priority number.'; }
     var mn=document.createElement('input'); mn.value=fmt(s.min); mn.title='min dose';
     var mx=document.createElement('input'); mx.value=fmt(s.max); mx.title='max dose';
     var wt=document.createElement('input'); wt.className='w'; wt.value=fmt(s.weight); wt.title='weight';

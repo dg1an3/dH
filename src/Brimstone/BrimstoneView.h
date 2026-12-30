@@ -80,6 +80,7 @@ public:
 	//	handle edits (type/interval/weight/color/order) posted back from it
 	void SendStructuresToDvh();
 	void SendDvhCurvesToDvh();
+	void UpdateDvhView();		// both of these
 	void OnDvhMessage(const std::wstring & msg);
 
 	// WebView2 + vtk.js planar view: push the current axial CT slice to the page

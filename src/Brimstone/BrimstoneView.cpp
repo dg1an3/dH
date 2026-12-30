@@ -142,8 +142,7 @@ void
 {
 	GetDocument()->m_pPlan->UpdateHistoRegions();
 
-	SendStructuresToDvh();
-	SendDvhCurvesToDvh();
+	UpdateDvhView();
 	RedrawWindow(NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
 }
 
@@ -217,19 +216,30 @@ void CBrimstoneView::SendStructuresToDvh()
 			if (pKL != NULL) { mn = pKL->GetMinDose() * 100.0; mx = pKL->GetMaxDose() * 100.0; }
 		}
 
+		// a structure that gives way to others can have nothing left for a DVH
+		const bool bEmpty = pStruct->GetType() != dH::Structure::eNONE
+			&& pStruct->IsRegionEmpty();
+
 		CString name(pStruct->GetName().c_str());
 		name.Replace(_T("\\"), _T("\\\\"));
 		name.Replace(_T("\""), _T("\\\""));
 
 		CString item;
-		item.Format(_T("%s{\"id\":%d,\"name\":\"%s\",\"color\":\"%s\",\"type\":%d,\"min\":%.4g,\"max\":%.4g,\"weight\":%.4g,\"priority\":%d}"),
+		item.Format(_T("%s{\"id\":%d,\"name\":\"%s\",\"color\":\"%s\",\"type\":%d,\"min\":%.4g,\"max\":%.4g,\"weight\":%.4g,\"priority\":%d,\"empty\":%s}"),
 			(i ? _T(",") : _T("")), i, (LPCTSTR)name, (LPCTSTR)ColorToHex(pStruct->GetColor()),
-			(int)pStruct->GetType(), mn, mx, wt, pStruct->GetPriority());
+			(int)pStruct->GetType(), mn, mx, wt, pStruct->GetPriority(),
+			(bEmpty ? _T("true") : _T("false")));
 		js += item;
 	}
 	js += _T("])");
 	m_webDVH.ExecScript(js);
 #endif
+}
+
+void CBrimstoneView::UpdateDvhView()
+{
+	SendStructuresToDvh();
+	SendDvhCurvesToDvh();
 }
 
 void CBrimstoneView::SendDvhCurvesToDvh()

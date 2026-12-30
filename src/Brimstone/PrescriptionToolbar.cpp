@@ -263,6 +263,7 @@ void
 			// TODO: check that no prescription is present
 			GetView()->RemoveHistogram(pStruct);
 		}
+		GetView()->UpdateDvhView();
 	}
 
 }	// CPrescriptionToolbar::OnHistogramCheck
@@ -286,10 +287,13 @@ void
 		return;
 	}
 
+	bool bChanged = false;
+
 	// set structure type
 	if (pStruct->GetType() != (dH::Structure::StructType) m_cbStructType.GetCurSel())
 	{
 		pStruct->SetType((dH::Structure::StructType) m_cbStructType.GetCurSel());
+		bChanged = true;
 		GetDocument()->SetModifiedFlag(TRUE);
 	}
 
@@ -323,6 +327,7 @@ void
 
 			// update other views
 			GetView()->AddHistogram(pStruct);
+			bChanged = true;
 		}
 
 		// make sure visible
@@ -333,6 +338,12 @@ void
 		m_btnHistogram.SetCheck(1);
 	}
 #endif
+
+	// (this is also called when a structure is only selected)
+	if (bChanged)
+	{
+		GetView()->UpdateDvhView();
+	}
 
 	UpdateControls();
 
@@ -459,6 +470,7 @@ void
 		GetDocument()->SetModifiedFlag(TRUE);
 		ASSERT((int) floor(pKLDT->GetMinDose() * 100.0 + 0.5) == nDose1);
 		ASSERT((int) floor(pKLDT->GetMaxDose() * 100.0 + 0.5) == nDose2);
+		GetView()->UpdateDvhView();
 	}
 #endif
 }	// CPrescriptionToolbar::OnBnClickedBtnSetinterval
