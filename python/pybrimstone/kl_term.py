@@ -2,7 +2,8 @@
 KL-divergence dose-fit objective term.
 
 Port of RtModel/KLDivTerm.cpp wrapped as a DoseObjectiveTerm: takes a
-per-voxel dose, returns (KL cost, gradient w.r.t. dose).
+per-voxel dose, returns (KL cost, gradient w.r.t. dose). As in the C++, both
+are multiplied by the bin width, as an integral over dose.
 
 Forward chain:
     dose[v]  --bin (fractional)-->  bins[j]
@@ -93,8 +94,10 @@ class KLDivTerm(DoseObjectiveTerm):
         self.kernel_buffer = GBINS_KERNEL_WIDTH
         self.adjusted_min = self.min_dose - self.kernel_buffer * self.sigma_max
 
-        self.kernel_max = make_gaussian_kernel(self.sigma_max, self.bin_width)
-        self.kernel_min = make_gaussian_kernel(self.sigma_min, self.bin_width)
+        # both the same length, so that their histograms can be added
+        extent = self.kernel_buffer * max(self.sigma_min, self.sigma_max)
+        self.kernel_max = make_gaussian_kernel(self.sigma_max, self.bin_width, extent=extent)
+        self.kernel_min = make_gaussian_kernel(self.sigma_min, self.bin_width, extent=extent)
 
         self.dvps = np.asarray(dvps, dtype=np.float64)
         self.target_gbins = self._build_target_gbins()
@@ -212,4 +215,4 @@ class KLDivTerm(DoseObjectiveTerm):
             j = low_bin[v]
             grad[v] = (dbins[j + 1] - dbins[j]) * self.structure_mask[v] / self.bin_width
 
-        return cost, grad
+        return cost * self.bin_width, grad * self.bin_width

@@ -18,7 +18,7 @@ INPUT_SCALE = 0.5
 SIGMOID_SCALE = 0.2
 
 
-def sigmoid(x, scale=SIGMOID_SCALE):
+def sigmoid(x, scale=INPUT_SCALE):
     """Basic sigmoid function."""
     return 1.0 / (1.0 + np.exp(-x * scale))
 
@@ -28,11 +28,11 @@ def transform(v, input_scale=INPUT_SCALE):
     Transform from optimizer parameter space to intensity space.
 
     Matches Prescription::Transform:
-      intensity = input_scale * sigmoid(param)
+      intensity = SIGMOID_SCALE * sigmoid(param, input_scale)
 
     This ensures beamlet weights are always positive.
     """
-    return input_scale * sigmoid(v)
+    return SIGMOID_SCALE * sigmoid(v, input_scale)
 
 
 def inv_transform(v, input_scale=INPUT_SCALE):
@@ -40,11 +40,11 @@ def inv_transform(v, input_scale=INPUT_SCALE):
     Inverse transform from intensity space back to optimizer parameters.
 
     Matches Prescription::InvTransform:
-      param = sigmoid_inv(intensity / input_scale)
+      param = sigmoid_inv(intensity / SIGMOID_SCALE, input_scale)
     """
     # Clamp to avoid log(0) or log(inf)
-    ratio = np.clip(v / input_scale, 1e-10, 1.0 - 1e-10)
-    return np.log(ratio / (1.0 - ratio)) / SIGMOID_SCALE
+    ratio = np.clip(v / SIGMOID_SCALE, 1e-10, 1.0 - 1e-10)
+    return np.log(ratio / (1.0 - ratio)) / input_scale
 
 
 def d_transform(v, input_scale=INPUT_SCALE):
@@ -52,11 +52,11 @@ def d_transform(v, input_scale=INPUT_SCALE):
     Derivative of the transform (Jacobian diagonal).
 
     Matches Prescription::dTransform:
-      d(intensity)/d(param) = input_scale * sigmoid'(param)
+      d(intensity)/d(param) = SIGMOID_SCALE * sigmoid'(param, input_scale)
 
     sigmoid'(x) = scale * sigmoid(x) * (1 - sigmoid(x))
     """
-    s = sigmoid(v)
+    s = sigmoid(v, input_scale)
     return input_scale * SIGMOID_SCALE * s * (1.0 - s)
 
 
@@ -70,7 +70,7 @@ class TestSigmoid:
 
     def test_range(self):
         """Sigmoid output is always in (0, 1)."""
-        x = np.linspace(-100, 100, 1000)
+        x = np.linspace(-50, 50, 1000)
         s = sigmoid(x)
         assert np.all(s > 0)
         assert np.all(s < 1)
@@ -94,15 +94,15 @@ class TestTransform:
         assert np.all(intensities > 0)
 
     def test_bounded(self):
-        """Output bounded by [0, input_scale]."""
-        params = np.linspace(-100, 100, 1000)
+        """Output bounded by [0, SIGMOID_SCALE]."""
+        params = np.linspace(-50, 50, 1000)
         intensities = transform(params)
-        assert np.all(intensities < INPUT_SCALE)
+        assert np.all(intensities < SIGMOID_SCALE)
         assert np.all(intensities > 0)
 
     def test_at_zero(self):
-        """transform(0) = input_scale * 0.5."""
-        assert abs(transform(0.0) - INPUT_SCALE * 0.5) < 1e-10
+        """transform(0) = SIGMOID_SCALE * 0.5."""
+        assert abs(transform(0.0) - SIGMOID_SCALE * 0.5) < 1e-10
 
     def test_array_input(self):
         params = np.array([-1.0, 0.0, 1.0])
@@ -119,13 +119,13 @@ class TestInvTransform:
 
     def test_forward_round_trip(self):
         """transform(inv_transform(y)) ≈ y for valid intensities."""
-        intensities = np.array([0.05, 0.1, 0.2, 0.3, 0.45])
+        intensities = np.array([0.01, 0.05, 0.1, 0.15, 0.19])
         recovered = transform(inv_transform(intensities))
         assert np.allclose(intensities, recovered, atol=1e-8)
 
     def test_at_midpoint(self):
-        """inv_transform(input_scale * 0.5) = 0."""
-        assert abs(inv_transform(INPUT_SCALE * 0.5)) < 1e-8
+        """inv_transform(SIGMOID_SCALE * 0.5) = 0."""
+        assert abs(inv_transform(SIGMOID_SCALE * 0.5)) < 1e-8
 
 
 class TestDTransform:

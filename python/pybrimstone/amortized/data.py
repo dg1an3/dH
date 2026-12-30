@@ -309,7 +309,7 @@ def generate_real_samples(
     adaptive_variance: Tuple[float, float] = (0.01, 1.0),
     max_step_norm: Optional[float] = 20.0,
     record_trajectory: bool = True,
-    mu_scale: float = 0.25,
+    mu_scale: float = 0.1,
     prec_range: Tuple[float, float] = (0.05, 2.0),
 ) -> List[Sample]:
     """Generate Sample tuples by running real CG on synthetic plans.
@@ -317,7 +317,7 @@ def generate_real_samples(
     Per sample:
       1. Draw a random initial point in optimizer-param space (~N(0, 1)).
       2. Draw a random course prior:
-            mu       ~ N(0, mu_scale^2 * I), clipped to (0, INPUT_SCALE)
+            mu       ~ N(0, mu_scale^2 * I), clipped to (0, SIGMOID_SCALE)
             sigma_inv ~ Uniform(prec_range, n_beamlets)
       3. Install the CoursePriorTerm into a fresh Prescription.
       4. Run polak_ribiere_cg with the trajectory-recording callback.
@@ -340,7 +340,7 @@ def generate_real_samples(
             to polak_ribiere_cg.
         record_trajectory: if False, only the endpoint is stored
             (trajectory=None). Default True.
-        mu_scale: std of the prior mean draw, pre-clip to (0, INPUT_SCALE).
+        mu_scale: std of the prior mean draw, pre-clip to (0, SIGMOID_SCALE).
         prec_range: (low, high) for uniform sigma_inv draws.
 
     Returns:
@@ -359,19 +359,19 @@ def generate_real_samples(
 
     from ..course_prior import CoursePriorTerm
     from ..numerics.conjugate_gradient import polak_ribiere_cg
-    from ..numerics.parameter_transform import transform, INPUT_SCALE
+    from ..numerics.parameter_transform import transform, SIGMOID_SCALE
 
     out: List[Sample] = []
-    eps = 1e-3 * INPUT_SCALE
-    bound_lo, bound_hi = eps, INPUT_SCALE - eps
+    eps = 1e-3 * SIGMOID_SCALE
+    bound_lo, bound_hi = eps, SIGMOID_SCALE - eps
 
     for template in templates:
         for k in range(int(n_samples_per_template)):
             sample_seed = int(rng.integers(0, 2**31 - 1))
 
             x0_params = rng.standard_normal(n_params)
-            # Draw mu in beamlet space, clipped to (0, INPUT_SCALE).
-            mu_raw = rng.normal(loc=INPUT_SCALE / 2, scale=mu_scale, size=n_params)
+            # Draw mu in beamlet space, clipped to (0, SIGMOID_SCALE).
+            mu_raw = rng.normal(loc=SIGMOID_SCALE / 2, scale=mu_scale, size=n_params)
             mu_w = np.clip(mu_raw, bound_lo, bound_hi)
             sigma_inv = rng.uniform(prec_range[0], prec_range[1], size=n_params)
 

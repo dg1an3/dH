@@ -7,6 +7,7 @@ structure mask and prescription interval. The dose-side backward pass is
 the trickiest piece of the port, so the FD check is the gating test.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -17,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from pybrimstone.kl_term import KLDivTerm
 from pybrimstone.objective_terms import DoseObjectiveTerm
+from pybrimstone.prescription import Prescription
 
 
 # ---------------------------------------------------------------------------
@@ -184,3 +186,46 @@ class TestKLDivTermCrossEntropy:
         c_default, _ = default_term.evaluate(dose)
         c_ce, _ = ce_term.evaluate(dose)
         assert not np.isclose(c_default, c_ce)
+
+
+# ---------------------------------------------------------------------------
+# Agreement with the C++ code
+# ---------------------------------------------------------------------------
+
+def test_kernels_with_different_variances():
+    """The target is blurred with both kernels, so they must be the same length."""
+    dose = np.linspace(0.1, 1.0, 30)
+    for var_min, var_max in ((0.01, 0.04), (0.04, 0.01)):
+        term = KLDivTerm.from_interval(
+            np.ones(30), dose_min=0.4, dose_max=0.8, var_min=var_min, var_max=var_max,
+        )
+        assert term.kernel_min.shape == term.kernel_max.shape
+        cost, grad = term.evaluate(dose)
+        assert np.isfinite(cost) and np.all(np.isfinite(grad))
+
+
+@pytest.mark.parametrize("level", [1, 2])
+def test_prescription_matches_cpp(level):
+    """
+    Values from `plan_export --phantom` (src/RtModelSmokeTest). At its first test
+    point the C++ blurs all of the dose with its var_min of 0.01. This port always
+    uses var_max for the dose, so the two are swapped here.
+    """
+    folder = Path(__file__).parent / "data" / "phantom_plan" / f"level{level}"
+    params = np.load(folder / "ref_x.npy")[0]
+    meta = json.loads((folder / "level.json").read_text())
+
+    prescription = Prescription(np.load(folder / "influence.npy").astype(float))
+    for region, (low, high) in zip(np.load(folder / "regions.npy"), ((0.6, 0.7), (0.0, 0.3))):
+        prescription.add_dose_term(KLDivTerm.from_interval(
+            region, low, high, use_midpoint=True, weight=2.5,
+            bin_width=meta["bin_width"], var_max=0.01, var_min=meta["var_max"],
+        ))
+    cost, grad = prescription.evaluate(params)
+    assert cost == pytest.approx(np.load(folder / "ref_f.npy")[0], rel=1e-6)
+
+    # the C++ gradient is not exact (see torch_opt.py), so use differences
+    steps = 1e-5 * np.eye(len(params))
+    numeric = [(prescription.evaluate_cost_only(params + s)
+                - prescription.evaluate_cost_only(params - s)) / 2e-5 for s in steps]
+    assert np.allclose(grad, numeric, atol=1e-7)

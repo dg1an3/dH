@@ -11,6 +11,9 @@ The EPS regularization in the C++ formula
 keeps the term finite when target bins are zero (common in practice
 above the prescription dose). We mirror that exactly to preserve
 gradient compatibility once gradients are wired through Prescription.
+
+The functions here return the sum over bins. KLDivTerm multiplies it by the bin
+width, as the end of the C++ Eval does.
 """
 
 from __future__ import annotations

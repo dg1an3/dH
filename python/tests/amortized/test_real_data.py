@@ -82,12 +82,12 @@ def test_generate_real_samples_basic_shapes(small_template):
         assert s.delta_x.shape == (_N_BEAMLETS,)
         assert s.course_state.mu.shape == (_N_BEAMLETS,)
         assert s.course_state.sigma_inv.shape == (_N_BEAMLETS,)
-        # Beamlet weights live in (0, INPUT_SCALE=0.5).
-        assert np.all(s.x_init > 0.0) and np.all(s.x_init < 0.5)
-        assert np.all(s.course_state.mu > 0.0) and np.all(s.course_state.mu < 0.5)
+        # Beamlet weights live in (0, SIGMOID_SCALE=0.2).
+        assert np.all(s.x_init > 0.0) and np.all(s.x_init < 0.2)
+        assert np.all(s.course_state.mu > 0.0) and np.all(s.course_state.mu < 0.2)
         # x_init + delta_x is x_star, also in bounded beamlet space.
         x_star = s.x_init + s.delta_x
-        assert np.all(x_star > -1e-9) and np.all(x_star < 0.5 + 1e-9)
+        assert np.all(x_star > -1e-9) and np.all(x_star < 0.2 + 1e-9)
 
 
 def test_trajectory_endpoints_match_x_init_and_x_star(small_template):
