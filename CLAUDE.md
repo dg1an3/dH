@@ -82,7 +82,7 @@ The optimization follows a **multi-scale coarse-to-fine** approach:
 ```
 PlanOptimizer
   └─ PlanPyramid (4 levels: 8.0mm → 3.2mm → 1.3mm → 0.5mm voxels)
-      └─ DynamicCovarianceOptimizer (Conjugate Gradient)
+      └─ DynamicCovarianceOptimizer (Adam, or Conjugate Gradient)
           └─ Prescription (Objective Function)
               └─ VOITerm[] (per-structure constraints)
                   └─ KLDivTerm (KL divergence calculation)
@@ -98,7 +98,7 @@ PlanOptimizer
 - `Beam` - Treatment beam with pencil beamlets and intensity map
 
 **Optimization:**
-- `DynamicCovarianceOptimizer` (`src/RtModel/ConjGradOptimizer.cpp`) - Conjugate gradient with adaptive variance and optional free energy calculation
+- `DynamicCovarianceOptimizer` (`src/RtModel/ConjGradOptimizer.cpp`) - Adam (`MinimizeAdam`, the default), or conjugate gradient that updates the adaptive variance as it searches (`MinimizeConjGrad`), with optional free energy calculation
 - `Prescription` (`src/RtModel/Prescription.cpp`) - Objective function coordinating weighted sum of structure terms
 - `KLDivTerm` (`src/RtModel/KLDivTerm.cpp`) - Minimizes `KL(P_calc || P_target)` between calculated and target DVHs
 - `VOITerm` - Base class for structure-specific optimization constraints
@@ -110,7 +110,7 @@ PlanOptimizer
 
 **Histogram Processing:**
 - `Histogram` - Dose-volume histogram with adaptive Gaussian convolution
-- `HistogramGradient` - Extends histogram with partial derivative volumes for gradient computation
+- `HistogramGradient` - Extends histogram with the derivative of the objective with respect to each voxel's dose
 
 #### Variational Bayes Connection
 
@@ -184,14 +184,15 @@ MFC Single Document Interface (SDI) pattern:
 
 **Adding a new constraint type:**
 1. Create a subclass of `VOITerm` in RtModel
-2. Implement `Eval()` method to compute cost and gradient
+2. Implement `Eval()` method to compute the cost, and its derivatives with respect to the blurred histogram bins (GBins)
 3. Register with `Prescription::AddTerm()`
 
 **Modifying optimization parameters:**
 - Pyramid level sigmas: `DEFAULT_LEVELSIGMA[]` in `src/RtModel/PlanOptimizer.cpp:36` (5-entry array, 4 active — `PlanPyramid::MAX_SCALES = 4`)
-- Convergence tolerances: `CG_TOLERANCE[]` per pyramid level
+- Optimization method: `BRIMSTONE_PRESCRIPTION_ADAMSTEPS` is the number of Adam steps per level (default 200); 0 selects conjugate gradient
+- Convergence tolerances (conjugate gradient only): `CG_TOLERANCE[]` per pyramid level
 - Histogram kernel width: `GBINS_KERNEL_WIDTH` in Histogram
-- Adaptive variance: Controlled by `DynamicCovarianceOptimizer::m_vAdaptVariance`
+- Adaptive variance: Controlled by `DynamicCovarianceOptimizer::m_vAdaptVariance`. Only conjugate gradient changes it during the optimization
 
 **Adaptive variance formula:**
 ```cpp
@@ -218,10 +219,12 @@ Gradients flow via chain rule:
 optimizer_vars → sigmoid → beamlet_weights → dose → histogram_bins → KL_divergence
 ```
 
-Each stage stores partial derivatives:
-- `Prescription::dTransform()` - sigmoid derivative
-- `HistogramGradient::m_arr_dVolumes[]` - dose-to-histogram partials
-- `KLDivTerm::Eval()` - KL-to-histogram partials
+It is calculated in reverse, from the KL divergence back to the optimizer variables, so
+it costs about as much as a few evaluations of the objective, however many beamlets there are:
+- `KLDivTerm::Eval()` - KL divergence with respect to the blurred histogram bins
+- `CHistogramWithGradient::Accumulate_dVoxels()` - with respect to the dose in each voxel
+- `Prescription::CalcInputGradient()` - with respect to the optimizer variables, including
+  through the adaptive variance, which depends on them
 
 ### Python Utilities
 
@@ -238,8 +241,8 @@ python python/read_process_series.py
 ### PyTorch Optimizer (prototype)
 
 `python/pybrimstone/torch_opt.py` optimizes a plan with PyTorch, on a GPU if there
-is one. It has the same KL objective as RtModel, but gets the gradient from one
-backward pass instead of one histogram per beamlet. It needs `torch` and `numpy`,
+is one. It has the same KL objective and takes the same Adam steps as RtModel, but only
+calculates dose in the voxels that the objective uses. It needs `torch` and `numpy`,
 and reads what the `plan_export` tool (built with the RtModel tests) writes from a
 saved plan:
 ```bash

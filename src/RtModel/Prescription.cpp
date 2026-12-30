@@ -233,7 +233,7 @@ void
 	// sets up adaptive variance
 {
 	// NOTE: this is an over-ride that requires that the optimizer's SetGBinVar be called first
-	m_varMin = varMin = 0.01; // 0.0001;
+	m_varMin = varMin;
 
 	// varMax *= 1.5; // 2.0;
 	// if (!IsApproxEqual(m_varMax, varMax))
@@ -278,8 +278,11 @@ REAL
 	Transform(&vInputTrans);
 	TraceVector("vInputTrans", vInputTrans);
 
-	// dTransform of the input -- flag is used to only calculate it if needed (if there is a gradient)
-	CVectorN<> v_dInputTrans;
+	// partials with respect to the parts of the dose that have the maximum and the
+	//	minimum variance, summed over the terms
+	std::vector<REAL> arr_dMaxVar;
+	std::vector<REAL> arr_dMinVar;
+	CHistogramWithGradient *pSumHisto = NULL;
 
 	// initialization for gradient calc
 	if (pGrad)
@@ -287,12 +290,6 @@ REAL
 		// initialize gradient vector
 		pGrad->SetDim(vInput.GetDim());
 		pGrad->SetZero();
-
-		// dTransform of input
-		v_dInputTrans.SetDim(vInput.GetDim());
-		v_dInputTrans = vInput;
-		dTransform(&v_dInputTrans);
-		TraceVector("v_dInputTrans", v_dInputTrans);
 	}
 
 	// flag to indicate need to call CalcSumSigmoid
@@ -308,6 +305,16 @@ REAL
 		{
 			CalcSumSigmoid(pVOIT->GetHistogram(), vInput, vInputTrans, m_arrIncludeElement);
 			bCalcSum = false;
+
+			if (pGrad)
+			{
+				// all of the histograms are of the same volume
+				pSumHisto = pVOIT->GetHistogram();
+				const size_t nVoxels =
+					pSumHisto->GetVolume()->GetBufferedRegion().GetNumberOfPixels();
+				arr_dMaxVar.assign(nVoxels, 0.0);
+				arr_dMinVar.assign(nVoxels, 0.0);
+			}
 		}
 
 		if (pVOIT->GetWeight() >= DEFAULT_EPSILON)
@@ -317,8 +324,6 @@ REAL
 
 			// set fractions to histo
 			pVOIT->GetHistogram()->SetVarFracVolumes(m_volMainMinVar, m_volMainMaxVar);
-			dynamic_cast<CHistogramWithGradient*>(pVOIT->GetHistogram())->vInput = &vInput;
-			dynamic_cast<CHistogramWithGradient*>(pVOIT->GetHistogram())->vInputTrans = &vInputTrans;
 
 			// trigger change
 			pVOIT->GetHistogram()->OnVolumeChange(); //NULL, NULL);
@@ -326,30 +331,22 @@ REAL
 
 			if (pGrad)
 			{
-				// initialize partial gradient vector
-				m_vPartGrad.SetDim(vInput.GetDim());
-				m_vPartGrad.SetZero();
-
-				// evaluate the VOITerm
-				totalSum += pVOIT->Eval(&m_vPartGrad, m_arrIncludeElement);
-
-				// apply the chain rule for the sigmoid
-				for (int nAt = 0; nAt < m_vPartGrad.GetDim(); nAt++)
-				{
-					// use dTransform'd vInput
-					m_vPartGrad[nAt] *= v_dInputTrans[nAt]; 
-				}
-
-				TraceVector("m_vPartGrad", m_vPartGrad);
-
-				// add the partial gradient to the total
-				(*pGrad) += m_vPartGrad;
+				// evaluate the VOITerm, and take its partials back to the voxels
+				CVectorN<> v_dGBins;
+				totalSum += pVOIT->Eval(&v_dGBins);
+				pVOIT->GetHistogram()->Accumulate_dVoxels(v_dGBins, arr_dMaxVar, arr_dMinVar);
 			}
 			else
 			{
-				totalSum += pVOIT->Eval(NULL, m_arrIncludeElement);
+				totalSum += pVOIT->Eval(NULL);
 			}
 		}
+	}
+
+	// and from the voxels to the beamlets, once for all of the terms
+	if (pGrad && pSumHisto != NULL)
+	{
+		CalcInputGradient(pSumHisto, vInput, vInputTrans, arr_dMaxVar, arr_dMinVar, *pGrad);
 	}
 
 	// good to catch an NANs
@@ -655,6 +652,131 @@ void
 
 
 }	// Prescription::CalcSumSigmoid
+
+///////////////////////////////////////////////////////////////////////////////
+static std::vector<REAL>
+	ResampleTranspose(const std::vector<REAL>& arrTo, const VolumeReal *pTo, 
+		const VolumeReal *pFrom)
+	// CalcSumSigmoid resamples from a beam's grid to that of the sum, with linear
+	//	interpolation. Given the partials with respect to the voxels it resampled to, 
+	//	returns those with respect to the voxels it resampled from.
+{
+	if (pFrom->GetBufferedRegion() == pTo->GetBufferedRegion()
+		&& pFrom->GetSpacing() == pTo->GetSpacing()
+		&& pFrom->GetOrigin() == pTo->GetOrigin()
+		&& pFrom->GetDirection() == pTo->GetDirection())
+	{
+		return arrTo;
+	}
+
+	const VolumeReal::RegionType& region = pFrom->GetBufferedRegion();
+	std::vector<REAL> arrFrom(region.GetNumberOfPixels(), 0.0);
+	const itk::OffsetValueType *pStride = pFrom->GetOffsetTable();
+
+	itk::ImageRegionConstIteratorWithIndex<VolumeReal> it(pTo, pTo->GetBufferedRegion());
+	for (size_t nAt = 0; !it.IsAtEnd(); ++it, ++nAt)
+	{
+		if (arrTo[nAt] == 0.0)
+			continue;
+
+		VolumeReal::PointType point;
+		pTo->TransformIndexToPhysicalPoint(it.GetIndex(), point);
+		itk::ContinuousIndex<double, 3> position;
+		pFrom->TransformPhysicalPointToContinuousIndex(point, position);
+
+		// the same treatment of the edges as itk::LinearInterpolateImageFunction
+		itk::OffsetValueType nBase = 0;
+		double arrUpper[3];
+		bool bInside = true;
+		for (int nD = 0; nD < 3; nD++)
+		{
+			const double at = position[nD] - region.GetIndex()[nD];
+			const int nSize = (int) region.GetSize()[nD];
+			bInside = bInside && at >= -0.5 && at < nSize - 0.5;
+			const int nLow = __max((int) floor(at), 0);
+			arrUpper[nD] = (nLow + 1 < nSize) ? __max(at - nLow, 0.0) : 0.0;
+			nBase += nLow * pStride[nD];
+		}
+		if (!bInside)
+			continue;
+
+		for (int nCorner = 0; nCorner < 8; nCorner++)
+		{
+			double weight = 1.0;
+			itk::OffsetValueType nOffset = nBase;
+			for (int nD = 0; nD < 3; nD++)
+			{
+				const bool bUpper = ((nCorner >> nD) & 1) != 0;
+				weight *= bUpper ? arrUpper[nD] : 1.0 - arrUpper[nD];
+				nOffset += bUpper ? pStride[nD] : 0;
+			}
+			if (weight > 0.0)
+				arrFrom[nOffset] += weight * arrTo[nAt];
+		}
+	}
+
+	return arrFrom;
+
+}	// ResampleTranspose
+
+///////////////////////////////////////////////////////////////////////////////
+void
+	Prescription::CalcInputGradient(const CHistogramWithGradient *pHisto, 
+		const CVectorN<>& vInput, const CVectorN<>& vInputTrans,
+		const std::vector<REAL>& arr_dMaxVar, const std::vector<REAL>& arr_dMinVar,
+		CVectorN<>& vGrad) const
+	// the reverse of CalcSumSigmoid
+{
+	const REAL varRange = m_varMax - m_varMin;
+
+	for (int nAtGroup = 0; nAtGroup < pHisto->GetGroupCount(); nAtGroup++)
+	{
+		// partials on the grid of this group
+		std::vector<REAL> arrGroup_dMaxVar;
+		std::vector<REAL> arrGroup_dMinVar;
+
+		for (int nAt = 0; nAt < pHisto->Get_dVolumeCount(); nAt++)
+		{
+			int nGroup = 0;
+			const VolumeReal *p_dVolume = pHisto->Get_dVolume(nAt, &nGroup);
+			if (nGroup != nAtGroup || !m_arrIncludeElement[nAt])
+				continue;
+
+			if (arrGroup_dMaxVar.empty())
+			{
+				arrGroup_dMaxVar = ResampleTranspose(arr_dMaxVar, pHisto->GetVolume(), p_dVolume);
+				arrGroup_dMinVar = ResampleTranspose(arr_dMinVar, pHisto->GetVolume(), p_dVolume);
+			}
+
+			// partials with respect to the weight of each of the beamlet's two parts
+			REAL dMax = 0.0;
+			REAL dMin = 0.0;
+			const VOXEL_REAL *pVoxels = p_dVolume->GetBufferPointer();
+			for (size_t nVoxel = 0; nVoxel < arrGroup_dMaxVar.size(); nVoxel++)
+			{
+				dMax += pVoxels[nVoxel] * arrGroup_dMaxVar[nVoxel];
+				dMin += pVoxels[nVoxel] * arrGroup_dMinVar[nVoxel];
+			}
+
+			// the input changes the beamlet's weight ...
+			const REAL fracMax = (m_ActualAV[nAt] - m_varMin) / varRange;
+			vGrad[nAt] = (fracMax * dMax + (1.0 - fracMax) * dMin)
+				* SIGMOID_SCALE * dSigmoid(vInput[nAt], m_inputScale);
+
+			// ... and its variance, unless that is at one of the limits. It is
+			//	proportional to the square of the transform's slope times its value.
+			if (GetTransformSlopeVariance()
+				&& m_ActualAV[nAt] > m_varMin && m_ActualAV[nAt] < m_varMax)
+			{
+				const REAL dLogVar = 2.0 * m_inputScale
+					* (2.0 - 3.0 * Sigmoid(vInput[nAt], m_inputScale));
+				vGrad[nAt] += (dMax - dMin) * vInputTrans[nAt]
+					* m_ActualAV[nAt] * dLogVar / varRange;
+			}
+		}
+	}
+
+}	// Prescription::CalcInputGradient
 
 ///////////////////////////////////////////////////////////////////////////////
 void 

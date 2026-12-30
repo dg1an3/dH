@@ -52,6 +52,7 @@ public:
 
 		int m_nLevel;
 		int m_nIteration;
+		int m_nTotalIteration;	// counts through all of the levels
 		REAL m_ofvalue;		// F = KL - w*H at this iteration (may be negative)
 		REAL m_kl;			// raw KL divergence sum at this iteration (>= 0)
 		CVectorN<> m_vParam;
@@ -59,6 +60,13 @@ public:
 	};
 
 protected:
+	// iterations so far, in this optimization
+	int m_nIterationCount;
+
+	// level and time (in msec) of the last update sent to the window
+	int m_nUpdateLevel;
+	ULONGLONG m_nUpdateTime;
+
 	DECLARE_MESSAGE_MAP()
 
 	afx_msg void OnOptimizerStart(WPARAM wParam, LPARAM lParam);

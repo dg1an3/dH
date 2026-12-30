@@ -10,7 +10,7 @@ The Brimstone algorithm optimizes radiation beam intensities (beamlet weights) t
 
 - **Multi-scale pyramid optimization** for robust convergence
 - **KL-divergence minimization** for dose-volume histogram (DVH) matching
-- **Adaptive covariance optimization** with conjugate gradient methods
+- **Adaptive covariance optimization** with Adam or conjugate gradient
 - **Implicit free energy representation** related to variational Bayes methods
 
 ## Key Features
@@ -143,8 +143,8 @@ Brimstone uses a multi-level optimization approach:
 
 1. **Hierarchical pyramid**: Optimization proceeds from coarse to fine resolution
 2. **Cost function**: KL-divergence between target and calculated DVHs
-3. **Optimizer**: Polak-Ribiere conjugate gradient with Brent line search
-4. **Adaptive variance**: Dynamic covariance adjustment during search
+3. **Optimizer**: Adam, 200 steps per level. `BRIMSTONE_PRESCRIPTION_ADAMSTEPS` sets the number of steps; 0 selects Polak-Ribiere conjugate gradient with Brent line search
+4. **Adaptive variance**: Depends on each beamlet's weight. Conjugate gradient also adjusts it during the search
 
 For complete technical details, see [CLAUDE.md](CLAUDE.md).
 

@@ -31,6 +31,9 @@ public:
 
 	DeclareMember(LineOptimizerTolerance, REAL);
 
+	// number of steps to take with Adam. If zero, uses conjugate gradient instead.
+	DeclareMember(AdamSteps, int);
+
 	// optimize the objective function
 	// virtual const CVectorN<>& 
 	vnl_nonlinear_minimizer::ReturnCodes minimize(vnl_vector<REAL>& vInit);
@@ -73,6 +76,10 @@ public:
 	const CVectorN<>& GetAdaptiveVariance() const { return m_vAdaptVariance; }
 
 protected:
+	// the two optimization methods. These start from, and update, the final parameter.
+	vnl_nonlinear_minimizer::ReturnCodes MinimizeConjGrad();
+	vnl_nonlinear_minimizer::ReturnCodes MinimizeAdam();
+
 	void InitializeDynamicCovariance(int nDim);
 	void UpdateDynamicCovariance();
 	REAL ComputeEntropyFromCovariance(const vnl_matrix<REAL>& covar);

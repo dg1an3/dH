@@ -350,8 +350,9 @@ entries cite `file:line` for the core method. Embeddings for every entry below a
 `python/class_embeddings.json` (see [Embeddings](#embeddings)).
 
 ### RtModel — Optimization
-- **DynamicCovarianceOptimizer** (`ConjGradOptimizer.cpp:55`, `minimize()` at :70) — Conjugate
-  gradient with Polak-Ribière direction updates and Brent line search. Maintains an orthogonal
+- **DynamicCovarianceOptimizer** (`ConjGradOptimizer.cpp:55`, `minimize()` at :70) — Adam
+  by default (`MinimizeAdam()`), or conjugate gradient with Polak-Ribière direction updates and
+  Brent line search (`MinimizeConjGrad()`). The latter maintains an orthogonal
   basis of past search directions (Gram-Schmidt, :298) and derives an *adaptive variance* via a
   power-law schedule `scale = pow(4, nScale)/pow(4, num_iterations)` (:330). Optional explicit
   free energy `F = KL_divergence − Entropy`, with differential entropy
@@ -362,11 +363,11 @@ entries cite `file:line` for the core method. Embeddings for every entry below a
 
 ### RtModel — Objective Function & Terms
 - **VOITerm** (`VOITerm.h:19`) — Abstract base for per-structure objective terms; pure-virtual
-  `Eval()` (value + gradient) and `Clone()` (for pyramid copies). Owns a `Structure` and a
+  `Eval()` (value + derivatives with respect to the blurred bins) and `Clone()` (for pyramid copies). Owns a `Structure` and a
   `CHistogramWithGradient`.
 - **KLDivTerm** (`KLDivTerm.cpp:17`, `Eval()` :219) — Minimizes KL divergence between calculated
   and target DVHs: `Σ_bins calcGPDF·log(calcGPDF/(targetGPDF+ε))`. Convolves dose-volume points
-  with dual Gaussian kernels at `varMin`/`varMax` (:199); gradient via product-rule chain (:369).
+  with dual Gaussian kernels at `varMin`/`varMax` (:199).
   Supports log-ratio and cross-entropy modes.
 - **Prescription** (`Prescription.cpp:21`, `operator()` :237) — Objective aggregator; weighted sum
   of `VOITerm` evals. `CalcSumSigmoid()` (:348) accumulates weighted beamlet volumes with adaptive
@@ -392,10 +393,10 @@ entries cite `file:line` for the core method. Embeddings for every entry below a
   into fixed-width array, applies dual Gaussian kernels (varMin/varMax) to form smoothed `GBins`;
   keeps fractional volume weights for linear interpolation between bin levels (`ConvGauss()`,
   `GetBinForValue()`).
-- **CHistogramWithGradient** (`HistogramGradient.cpp:13`, `Get_dBins()` :135) — Extends `CHistogram`
-  with per-beamlet derivative volumes (`m_arr_dVolumes`) grouped by beam; computes bin derivatives
-  by product rule and smooths them (`Get_dGBins()`/`Conv_dGauss()`). This is the dose→histogram
-  partial-derivative store driving the gradient chain.
+- **CHistogramWithGradient** (`HistogramGradient.cpp`, `Accumulate_dVoxels()`) — Extends `CHistogram`
+  with the reverse of its calculation: takes the derivatives of the objective with respect to the
+  blurred bins, and adds up those with respect to each voxel's dose. `Prescription::CalcInputGradient()`
+  then turns these into the gradient for the beamlets.
 
 ### RtModel — Multi-Scale
 - **PlanPyramid** (`PlanPyramid.cpp:16`) — Coarse-to-fine hierarchy of `MAX_SCALES=4` plans (each

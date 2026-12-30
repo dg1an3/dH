@@ -9,6 +9,9 @@
 #include <ConjGradOptimizer.h>
 #endif
 
+// shortest time between updates of the window, in msec
+const ULONGLONG UPDATE_INTERVAL = 200;
+
 // COptThread
 
 IMPLEMENT_DYNCREATE(COptThread, CWinThread)
@@ -16,6 +19,9 @@ IMPLEMENT_DYNCREATE(COptThread, CWinThread)
 //////////////////////////////////////////////////////////////////////////////
 COptThread::COptThread()
 	: m_pPlanOpt(NULL)
+	, m_nIterationCount(0)
+	, m_nUpdateLevel(-1)
+	, m_nUpdateTime(0)
 {
 }
 
@@ -41,6 +47,7 @@ int COptThread::ExitInstance()
 COptThread::COptIterData::COptIterData(void)
 	: m_nLevel(0)
 	, m_nIteration(0)
+	, m_nTotalIteration(0)
 	, m_ofvalue(0.0)
 	, m_kl(0.0)
 {
@@ -62,8 +69,11 @@ BOOL
 	COptThread *pThread = static_cast<COptThread*>(pParam);
 	dH::PlanOptimizer *pPlanOpt = pThread->GetPlanOpt();
 
+	const int nTotalIteration = pThread->m_nIterationCount++;
+
 	// stores the data from the iteration
 	COptIterData *pOID = NULL;
+	bool bUpdate = false;
 
 	// now find the level that we are at
 	for (int nLevel = dH::PlanPyramid::MAX_SCALES-1; nLevel >= 0; nLevel--)
@@ -71,10 +81,19 @@ BOOL
 		DynamicCovarianceOptimizer *pOptLevel = pPlanOpt->GetOptimizer(nLevel);			
 		if (pOpt == pOptLevel)
 		{
+			// updating the window takes longer than an iteration can, so only do so
+			//	a few times a second (and always at the start of a level)
+			bUpdate = nLevel != pThread->m_nUpdateLevel
+				|| GetTickCount64() - pThread->m_nUpdateTime >= UPDATE_INTERVAL;
+			if (!bUpdate)
+				break;
+			pThread->m_nUpdateLevel = nLevel;
+
 			// construct the iteration data object
 			pOID = new COptIterData();
 			pOID->m_nLevel = nLevel;
 			pOID->m_nIteration = pOpt->get_num_iterations/*GetIterations*/();
+			pOID->m_nTotalIteration = nTotalIteration;
 			pOID->m_ofvalue = pOpt->GetFinalValue();
 			// raw KL at the prescription's most recent evaluation -- the line
 			//	search's final probe, i.e. the accepted point to within the line
@@ -98,7 +117,7 @@ BOOL
 			}
 		}
 	}
-	ASSERT(pOID != NULL);
+	ASSERT(pOID != NULL || !bUpdate);
 
 	// SendMessage, not PostMessage: the UI handler (OnOptimizerThreadUpdate ->
 	//	SetStateVectorToPlan -> OnIntensityMapChanged + UpdateAllHisto, then
@@ -113,6 +132,7 @@ BOOL
 	{
 		pThread->GetMsgTarget()->SendMessage(WM_OPTIMIZER_UPDATE, 0, (LPARAM) pOID);
 		delete pOID;
+		pThread->m_nUpdateTime = GetTickCount64();
 	}
 
 	// get current thread state
@@ -136,7 +156,7 @@ BOOL
 	bool bContinueOptimizer = s_deterministic
 		? true
 		: !PeekMessage(&(pState->m_msgCur), NULL, NULL, NULL, PM_NOREMOVE);
-	if (bContinueOptimizer)
+	if (bContinueOptimizer && bUpdate)
 	{
 		// sleep for 50 msec to allow the UI to update
 		Sleep(50);
@@ -154,6 +174,9 @@ void
 	COptThread::OnOptimizerStart(WPARAM wParam, LPARAM lParam)
 {
 #ifdef USE_RTOPT
+	m_nIterationCount = 0;
+	m_nUpdateLevel = -1;
+
 	COptIterData *pOID = new COptIterData();
 	pOID->m_nLevel = 0;
 	pOID->m_ofvalue = GetPlanOpt()->Optimize(pOID->m_vParam, &COptThread::OnIteration, this);

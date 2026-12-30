@@ -11,5 +11,5 @@
   "slope_variance": true,
   "input_scale": 0.5,
   "max_weight": 0.20000000000000001,
-  "cpp_gradient_ms": 49.274535999999998
+  "cpp_gradient_ms": 0.92380000000000007
 }

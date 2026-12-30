@@ -208,18 +208,22 @@ def test_kernels_with_different_variances():
 def test_prescription_matches_cpp(level):
     """
     Values from `plan_export --phantom` (src/RtModelSmokeTest). At its first test
-    point the C++ blurs all of the dose with its var_min of 0.01. This port always
-    uses var_max for the dose, so the two are swapped here.
+    point the C++ blurs all of the dose with its var_min. This port always uses
+    var_max for the dose, so the two are swapped here.
     """
     folder = Path(__file__).parent / "data" / "phantom_plan" / f"level{level}"
     params = np.load(folder / "ref_x.npy")[0]
     meta = json.loads((folder / "level.json").read_text())
 
+    # makes the first bin the same: this port subtracts the width of its kernel
+    min_dose = meta["bin_min"] + 8 * np.sqrt(meta["var_min"])
+
     prescription = Prescription(np.load(folder / "influence.npy").astype(float))
     for region, (low, high) in zip(np.load(folder / "regions.npy"), ((0.6, 0.7), (0.0, 0.3))):
         prescription.add_dose_term(KLDivTerm.from_interval(
             region, low, high, use_midpoint=True, weight=2.5,
-            bin_width=meta["bin_width"], var_max=0.01, var_min=meta["var_max"],
+            bin_width=meta["bin_width"], min_dose=min_dose,
+            var_max=meta["var_min"], var_min=meta["var_max"],
         ))
     cost, grad = prescription.evaluate(params)
     assert cost == pytest.approx(np.load(folder / "ref_f.npy")[0], rel=1e-6)

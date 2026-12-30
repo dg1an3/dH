@@ -141,26 +141,12 @@ protected:
 	// the binning kernels
 	CVectorN<> m_binKernelVarMax;
 	CVectorN<> m_binKernelVarMin;
-	CVectorN<> m_bin_dKernelVarMax;		// TODO: move these to HistoGrad
-	CVectorN<> m_bin_dKernelVarMin;		// TODO: move these to HistoGrad
 
 	// array of GBins + means
 	mutable CVectorN<> m_arrGBins;
 	mutable CVectorN<> m_arrGBinsVarMax;
 	mutable CVectorN<> m_arrGBinsVarMin;
 	mutable CVectorN<> m_arrGBinMeans;
-
-	// these are here for processing in OnVolumeChanged, though they
-	// should be moved to CHistogramGradient class
-
-	// flags for recalc
-	mutable std::vector< bool > m_arr_bRecomputeBinVolume;	// per group
-
-	//// flags for recalc
-	mutable std::vector< bool > m_arr_bRecompute_dVolumes_x_Region;
-
-	// flags for recalc
-	mutable std::vector< bool > m_arr_bRecompute_dBins;
 
 };	// class CHistogram
 
