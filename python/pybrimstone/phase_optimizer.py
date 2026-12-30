@@ -46,7 +46,7 @@ class PhaseOptimizer:
         n_params: number of optimizer parameters (matches dose-operator
             beamlet count and Prescription's transform domain).
         initial_params: optional starting params; default is zeros (which
-            after sigmoid maps to INPUT_SCALE / 2 per beamlet).
+            after sigmoid maps to SIGMOID_SCALE / 2 per beamlet).
         max_iter, tol: inner CG controls.
         adaptive_variance: tuple (var_min, var_max) for the dynamic-
             covariance update inside CG.

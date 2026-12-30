@@ -1,0 +1,348 @@
+"""
+Plan optimization in PyTorch, on a GPU if there is one.
+
+The same objective as RtModel's Prescription / KLDivTerm: the KL divergence
+between each structure's Gaussian-blurred dose-volume histogram and its target.
+Two things make it cheaper than the C++ version:
+
+  - dose is only calculated for voxels in a structure that has a prescription,
+    as no others affect the objective
+  - the gradient is one backward pass, instead of one histogram per beamlet
+
+It works from the arrays that the plan_export tool (src/RtModelSmokeTest) writes:
+
+    plan_export plan.brim out/ --optimize
+    python -m pybrimstone.torch_opt out/                # compare with C++
+    python -m pybrimstone.torch_opt out/ --benchmark    # larger problems
+
+This is a prototype. It does not update the adaptive variance during the
+optimization as DynamicCovarianceOptimizer does, but holds it at the starting
+value, and it does not include the entropy term.
+
+The objective matches the C++ one to about 6 digits, but the gradients differ by
+up to 30%. This one is exact. The C++ one mixes the two histogram kernels
+differently than the C++ objective does: Prescription::SetGBinVar sets the
+histograms' minimum variance to 0.01, but the optimizer then sets the
+prescription's back to the level's own (InitializeDynamicCovariance).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import time
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import numpy as np
+import torch
+
+EPS = 1e-5  # as in KLDivTerm.cpp
+START_WEIGHT = 1e-3  # as in PlanOptimizer::GetInitStateVector
+
+
+@dataclass
+class Level:
+    """One pyramid level of a plan, as written by plan_export."""
+
+    beams: int
+    names: list[str]
+    term_weights: torch.Tensor  # [term]
+    influence: torch.Tensor  # [voxel, beamlet]
+    regions: torch.Tensor  # [term, voxel]
+    target: torch.Tensor  # [term, bin]
+    kernel_min: torch.Tensor
+    kernel_max: torch.Tensor
+    adaptive_var: torch.Tensor  # [beamlet]
+    bin_min: float
+    bin_width: float
+    var_min: float
+    var_max: float
+    slope_variance: bool
+    input_scale: float
+    max_weight: float
+    cpp_gradient_ms: float  # what the C++ objective and gradient took
+
+    @classmethod
+    def load(cls, folder: Path, device="cpu", dtype=torch.float32) -> "Level":
+        folder = Path(folder)
+        meta = json.loads((folder / "level.json").read_text(encoding="utf-8", errors="replace"))
+
+        def array(name):
+            return torch.from_numpy(np.load(folder / f"{name}.npy")).to(device=device, dtype=dtype)
+
+        return cls(
+            beams=meta["beams"],
+            names=meta["names"],
+            term_weights=torch.tensor(meta["weights"], device=device, dtype=dtype),
+            **{
+                name: array(name)
+                for name in (
+                    "influence", "regions", "target", "kernel_min", "kernel_max", "adaptive_var",
+                )
+            },
+            **{
+                name: meta[name]
+                for name in (
+                    "bin_min", "bin_width", "var_min", "var_max",
+                    "slope_variance", "input_scale", "max_weight", "cpp_gradient_ms",
+                )
+            },
+        )
+
+    @property
+    def beamlets(self) -> int:
+        return self.influence.shape[1]
+
+
+class Objective:
+    """The KL objective of one level, as a function of the optimizer's parameters."""
+
+    def __init__(self, level: Level):
+        self.level = level
+        # enough bins for the highest dose that the beamlets can deliver
+        highest = float(level.influence.clamp(min=0).sum(1).max()) * level.max_weight
+        self.bins = math.ceil((highest - level.bin_min) / level.bin_width) + 2
+        full = self.bins + len(level.kernel_max) - 1
+        self.target = torch.nn.functional.pad(
+            level.target, (0, max(0, full - level.target.shape[1]))
+        )
+        self.region_sums = level.regions.sum(1)
+
+    def weights(self, x: torch.Tensor) -> torch.Tensor:
+        """Beamlet weights, from the unbounded parameters."""
+        return self.level.max_weight * torch.sigmoid(self.level.input_scale * x)
+
+    def parameters(self, weights: torch.Tensor) -> torch.Tensor:
+        """The inverse of weights()."""
+        fraction = (weights / self.level.max_weight).clamp(1e-6, 1 - 1e-6)
+        return torch.logit(fraction) / self.level.input_scale
+
+    def _max_var_fraction(self, x: torch.Tensor) -> torch.Tensor:
+        # how much of each beamlet's dose is blurred with the larger variance
+        level = self.level
+        var = level.adaptive_var
+        if level.slope_variance:
+            q = torch.sigmoid(level.input_scale * x)
+            var = var * (4 * q * (1 - q)) ** 2 * (2 * q) ** 2
+        var = var.clamp(level.var_min, level.var_max)
+        return (var - level.var_min) / (level.var_max - level.var_min)
+
+    def _blur(self, bins: torch.Tensor, kernel: torch.Tensor) -> torch.Tensor:
+        # the kernels are symmetric, so correlation is the same as convolution
+        blurred = torch.nn.functional.conv1d(
+            bins[:, None], kernel[None, None], padding=len(kernel) - 1
+        )
+        return blurred[:, 0]
+
+    def histograms(self, x: torch.Tensor) -> torch.Tensor:
+        """Each term's blurred, normalized dose histogram [term, bin]."""
+        level = self.level
+        weights = self.weights(x)
+        max_fraction = self._max_var_fraction(x)
+        # total dose, and the part of it that has the larger variance
+        dose, dose_max = (
+            level.influence @ torch.stack([weights, weights * max_fraction], 1)
+        ).unbind(1)
+        voxel_max = dose_max / dose.clamp(min=1e-8)
+
+        # share each voxel between the two nearest bins
+        position = (dose - level.bin_min) / level.bin_width
+        low = position.detach().floor()
+        high_part = position - low
+        low = low.long().clamp(0, self.bins - 2)
+
+        def fill(voxel_weights):
+            shares = level.regions * voxel_weights
+            bins = torch.zeros(len(level.names), self.bins, device=x.device, dtype=x.dtype)
+            bins = bins.index_add(1, low, shares * (1 - high_part))
+            return bins.index_add(1, low + 1, shares * high_part)
+
+        blurred = self._blur(fill(voxel_max), level.kernel_max) + self._blur(
+            fill(1 - voxel_max), level.kernel_min
+        )
+        return blurred / self.region_sums.clamp(min=1e-12)[:, None]
+
+    def __call__(self, x: torch.Tensor) -> torch.Tensor:
+        calc = self.histograms(x)
+        target = self.target[:, : calc.shape[1]]
+        kl = (calc * torch.log(calc / (target + EPS) + EPS)).sum(1)
+        return (kl * self.level.term_weights).sum() * self.level.bin_width
+
+    def value_and_gradient(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        x = x.detach().requires_grad_(True)
+        value = self(x)
+        (gradient,) = torch.autograd.grad(value, x)
+        return value.detach(), gradient
+
+
+def to_finer_level(weights: torch.Tensor, beams: int, beamlets: int) -> torch.Tensor:
+    """
+    Beamlet weights for the next finer level, by linear interpolation.
+    Matches PlanPyramid::InvFiltIntensityMap: both have a beamlet at the centre,
+    the finer at half the spacing, and weights outside the coarser are zero.
+    """
+    coarse = torch.nn.functional.pad(weights.reshape(beams, -1), (1, 1))
+    coarse_centre = coarse.shape[1] // 2
+    count = beamlets // beams
+    shift = torch.arange(count, device=weights.device) - count // 2
+    low = torch.div(shift, 2, rounding_mode="floor") + coarse_centre
+    high = torch.div(shift + 1, 2, rounding_mode="floor") + coarse_centre
+    return (0.5 * (coarse[:, low] + coarse[:, high])).reshape(-1)
+
+
+@dataclass
+class Result:
+    weights: torch.Tensor  # finest-level beamlet weights
+    objective: float
+    evaluations: int
+    seconds: float
+
+
+def optimize(levels: list[Level], steps: int = 200, rate: float = 0.3) -> Result:
+    """
+    Optimizes coarse to fine, starting as PlanOptimizer does. levels[0] is the
+    finest.
+
+    Uses Adam because it needs one gradient per step and no line search. The
+    histogram's slope jumps as voxels move between bins, which stopped L-BFGS's
+    line search early.
+    """
+    device = levels[-1].influence.device
+    synchronize(device)
+    start = time.perf_counter()
+    evaluations = 0
+    first = levels[-1].influence
+    weights = torch.full((first.shape[1],), START_WEIGHT, device=device, dtype=first.dtype)
+
+    for number in reversed(range(len(levels))):
+        level = levels[number]
+        if number < len(levels) - 1:
+            weights = to_finer_level(weights, level.beams, level.beamlets)
+        # structures can fall between the voxels of the coarsest level
+        if len(level.influence) == 0:
+            continue
+        objective = Objective(level)
+        x = objective.parameters(weights)
+        optimizer = torch.optim.Adam([x], lr=rate)
+        schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps)
+        for _ in range(steps):
+            _, x.grad = objective.value_and_gradient(x)
+            optimizer.step()
+            schedule.step()
+        evaluations += steps
+        weights = objective.weights(x)
+
+    synchronize(device)
+    seconds = time.perf_counter() - start
+    final = Objective(levels[0])
+    return Result(weights, float(final(final.parameters(weights))), evaluations, seconds)
+
+
+def synchronize(device: torch.device) -> None:
+    """Waits for the device, so that timings include all of the work."""
+    if device.type in ("cuda", "mps", "xpu"):
+        getattr(torch, device.type).synchronize()
+
+
+def enlarge(level: Level, beamlets: int, voxels: int) -> Level:
+    """A larger problem of the same kind, by repeating the plan. For timing only."""
+    across = math.ceil(beamlets / level.beamlets)
+    down = math.ceil(voxels / level.influence.shape[0])
+    return replace(
+        level,
+        influence=level.influence.repeat(down, across) / across,
+        regions=level.regions.repeat(1, down),
+        adaptive_var=level.adaptive_var.repeat(across),
+        beams=level.beams * across,
+    )
+
+
+def time_gradient(level: Level, repeats: int = 10) -> float:
+    """Milliseconds for one evaluation of the objective and its gradient."""
+    objective = Objective(level)
+    x = torch.full((level.beamlets,), -3.0, device=level.influence.device,
+                   dtype=level.influence.dtype)
+    times = []
+    for _ in range(repeats + 2):  # the first ones include start-up costs
+        synchronize(x.device)
+        start = time.perf_counter()
+        objective.value_and_gradient(x)
+        synchronize(x.device)
+        times.append(time.perf_counter() - start)
+    return 1e3 * float(np.median(times[2:]))
+
+
+def default_device() -> str:
+    if torch.cuda.is_available():
+        return "cuda"
+    if hasattr(torch, "xpu") and torch.xpu.is_available():
+        return "xpu"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Optimize an exported plan with PyTorch.")
+    parser.add_argument("folder", type=Path, help="folder written by plan_export")
+    parser.add_argument("--device", default=default_device(), help="cuda, xpu, mps or cpu")
+    parser.add_argument("--double", action="store_true", help="use 64 bits (not on mps)")
+    parser.add_argument("--steps", type=int, default=200, help="per level")
+    parser.add_argument("--benchmark", action="store_true", help="time larger problems instead")
+    args = parser.parse_args()
+
+    device = torch.device(args.device)
+    dtype = torch.float64 if args.double else torch.float32
+    folders = sorted(args.folder.glob("level[0-9]"))
+    if not folders:
+        parser.error(f"{args.folder} has no level folders: was it written by plan_export?")
+    levels = [Level.load(folder, device, dtype) for folder in folders]
+    print(f"torch {torch.__version__}, {device}, {dtype}")
+
+    if args.benchmark:
+        print("beamlets  voxels  ms per objective + gradient")
+        voxels = levels[0].influence.shape[0]
+        for beamlets, count in ((1, 1), (1, 20_000), (2_000, 20_000), (10_000, 50_000)):
+            level = enlarge(levels[0], beamlets, max(count, voxels))
+            print(f"{level.beamlets:8d}  {level.influence.shape[0]:6d}  "
+                  f"{time_gradient(level):.2f}", flush=True)
+        return
+
+    for folder, level in zip(folders, levels):
+        if len(level.influence) == 0:
+            print(f"{folder.name}: no voxels in the structures")
+            continue
+        reference = {k: torch.from_numpy(np.load(folder / f"ref_{k}.npy")).to(device, dtype)
+                     for k in ("x", "f", "grad")}
+        for x, f, cpp_gradient in zip(*(reference[k] for k in ("x", "f", "grad"))):
+            value, gradient = Objective(level).value_and_gradient(x)
+            cosine = torch.nn.functional.cosine_similarity(gradient, cpp_gradient, dim=0)
+            print(f"{folder.name}: objective {float(value):.6g}, C++ {float(f):.6g}; "
+                  f"gradient cosine {float(cosine):.4f}, "
+                  f"length ratio {float(gradient.norm() / cpp_gradient.norm()):.4f}")
+        print(f"  ms per gradient: {time_gradient(level):.2f}, "
+              f"C++ {level.cpp_gradient_ms:.0f}")
+
+    result = optimize(levels, args.steps)
+    print(f"PyTorch: {result.seconds:.2f} s, {result.evaluations} evaluations, "
+          f"objective {result.objective:.6g}")
+    np.save(args.folder / "torch_weights.npy", result.weights.cpu().numpy())
+
+    if (args.folder / "cpp_weights.npy").exists():
+        cpp = json.loads((args.folder / "cpp_result.json").read_text())
+        weights = torch.from_numpy(np.load(args.folder / "cpp_weights.npy")).to(device, dtype)
+        # evaluated here for both, so that the adaptive variance is the same
+        objective = Objective(levels[0])
+        value = float(objective(objective.parameters(weights)))
+        print(f"C++:     {cpp['seconds']:.2f} s, {cpp['iterations']} iterations, "
+              f"objective {value:.6g}")
+        for name, region in zip(levels[0].names, levels[0].regions):
+            means = [float((region * (levels[0].influence @ w)).sum() / region.sum())
+                     for w in (result.weights, weights)]
+            print(f"  mean dose, {name}: PyTorch {means[0]:.4f}, C++ {means[1]:.4f}")
+
+
+if __name__ == "__main__":
+    main()

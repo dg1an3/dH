@@ -1,0 +1,92 @@
+"""
+Tests of the PyTorch plan optimizer against reference values from the C++ code.
+
+data/phantom_plan holds levels 1 and 2 of `plan_export --phantom`: a water
+cylinder with a target, an organ at risk and 5 beams.
+"""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+
+from pybrimstone.torch_opt import Level, Objective, optimize, to_finer_level
+
+DATA = Path(__file__).parent / "data" / "phantom_plan"
+
+
+@pytest.fixture(params=[1, 2])
+def exported(request):
+    folder = DATA / f"level{request.param}"
+    reference = {k: torch.from_numpy(np.load(folder / f"ref_{k}.npy")) for k in ("x", "f", "grad")}
+    return Level.load(folder, dtype=torch.float64), reference
+
+
+def test_objective_matches_cpp(exported):
+    level, reference = exported
+    objective = Objective(level)
+    for x, f in zip(reference["x"], reference["f"]):
+        assert float(objective(x)) == pytest.approx(float(f), rel=1e-5)
+
+
+def test_gradient_matches_finite_differences(exported):
+    level, reference = exported
+    objective = Objective(level)
+    eps = 1e-5
+    # moved a little, as a beamlet is at x = 0 in the second point: its variance
+    # reaches the limit just there, so the slopes on either side differ
+    for x in reference["x"] + 0.01:
+        _, gradient = objective.value_and_gradient(x)
+        steps = eps * torch.eye(len(x), dtype=x.dtype)
+        numeric = torch.stack([(objective(x + s) - objective(x - s)) / (2 * eps) for s in steps])
+        assert torch.allclose(gradient, numeric, atol=1e-6)
+
+
+def test_gradient_is_close_to_cpp(exported):
+    # not equal: see the module's description
+    level, reference = exported
+    for x, cpp_gradient in zip(reference["x"], reference["grad"]):
+        _, gradient = Objective(level).value_and_gradient(x)
+        assert torch.nn.functional.cosine_similarity(gradient, cpp_gradient, dim=0) > 0.97
+
+
+def test_parameters_inverts_weights(exported):
+    objective = Objective(exported[0])
+    x = torch.linspace(-10, 10, 21, dtype=torch.float64)
+    assert torch.allclose(objective.parameters(objective.weights(x)), x)
+
+
+def test_to_finer_level_interpolates():
+    # two beams with 3 beamlets, to 5 beamlets
+    coarse = torch.tensor([1.0, 2.0, 4.0, 0.0, 6.0, 0.0])
+    fine = to_finer_level(coarse, beams=2, beamlets=10)
+    assert fine.tolist() == [1.0, 1.5, 2.0, 3.0, 4.0, 0.0, 3.0, 6.0, 3.0, 0.0]
+
+
+def test_to_finer_level_halves_at_the_edges():
+    # as InvFiltIntensityMap: 3 beamlets to 7, of which the outer are outside
+    fine = to_finer_level(torch.tensor([1.0, 2.0, 4.0]), beams=1, beamlets=7)
+    assert fine.tolist() == [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 2.0]
+
+
+def test_optimize_meets_the_goals():
+    levels = [Level.load(DATA / f"level{n}") for n in (1, 2)]
+    result = optimize(levels)
+
+    assert result.objective < 0.001  # 0.15 at the reference point
+    assert result.weights.min() >= 0 and result.weights.max() <= levels[0].max_weight
+    dose = levels[0].influence @ result.weights
+    means = levels[0].regions @ dose / levels[0].regions.sum(1)
+    target, organ = means.tolist()
+    assert 0.60 < target < 0.70
+    assert 0.0 < organ < 0.30
+
+
+def test_optimize_skips_a_level_without_voxels():
+    level = Level.load(DATA / "level2")
+    empty = Level.load(DATA / "level2")
+    empty.influence = empty.influence[:0]
+    empty.regions = empty.regions[:, :0]
+    # the same number of beamlets, so only the starting weights are interpolated
+    assert optimize([level, empty], steps=20).evaluations == 20

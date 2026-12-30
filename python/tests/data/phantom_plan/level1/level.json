@@ -1,0 +1,15 @@
+{
+  "beams": 5,
+  "names": ["PTV", "OAR"],
+  "types": [1, 2],
+  "weights": [2.5, 2.5],
+  "grid_voxels": 1250,
+  "bin_min": -0.80000000000000004,
+  "bin_width": 0.01,
+  "var_min": 0.0009765625,
+  "var_max": 0.005859375,
+  "slope_variance": true,
+  "input_scale": 0.5,
+  "max_weight": 0.20000000000000001,
+  "cpp_gradient_ms": 77.133220000000009
+}

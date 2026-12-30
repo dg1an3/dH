@@ -31,6 +31,7 @@ def make_gaussian_kernel(
     sigma: float,
     bin_width: float,
     kernel_width: float = GBINS_KERNEL_WIDTH,
+    extent: float | None = None,
 ) -> np.ndarray:
     """
     Discrete Gaussian kernel matching CHistogram::SetGBinVar.
@@ -39,8 +40,13 @@ def make_gaussian_kernel(
     [-N, N] where N = ceil(kernel_width * sigma / bin_width). The
     bin_width factor makes the kernel sum approximately 1 (it's a
     Riemann sum of the continuous Gaussian).
+
+    extent sets the half width in dose units instead of kernel_width * sigma,
+    to make kernels with different sigmas the same length.
     """
-    neighborhood = int(np.ceil(kernel_width * sigma / bin_width))
+    if extent is None:
+        extent = kernel_width * sigma
+    neighborhood = int(np.ceil(extent / bin_width))
     z_vals = np.arange(-neighborhood, neighborhood + 1)
     return bin_width * np.array([gauss(z * bin_width, sigma) for z in z_vals])
 

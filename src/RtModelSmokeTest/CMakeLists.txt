@@ -27,7 +27,7 @@ add_custom_target(test_runtime_files
     VERBATIM
 )
 
-foreach(_test plan_optimize_test gradient_test histogram_region_test)
+foreach(_test plan_optimize_test gradient_test histogram_region_test plan_export)
     add_executable(${_test} ${_test}.cpp phantom_plan.h)
     target_include_directories(${_test} PRIVATE ${PROJECT_SOURCE_DIR}/src/RtModel)
     target_link_libraries(${_test} PRIVATE RtModel)
@@ -57,3 +57,9 @@ target_link_libraries(plan_file_test PRIVATE RtModel)
 add_dependencies(plan_file_test test_runtime_files)
 add_test(NAME plan_file_test COMMAND plan_file_test)
 set_tests_properties(plan_file_test PROPERTIES TIMEOUT 300)
+
+# plan_export is a tool, not a test: it writes a plan's optimization problem for
+# python/pybrimstone/torch_opt.py. This checks that it runs.
+add_test(NAME plan_export_test COMMAND plan_export --phantom
+    ${CMAKE_CURRENT_BINARY_DIR}/plan_export_test)
+set_tests_properties(plan_export_test PROPERTIES TIMEOUT 300)
