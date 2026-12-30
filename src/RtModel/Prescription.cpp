@@ -233,7 +233,7 @@ void
 	// sets up adaptive variance
 {
 	// NOTE: this is an over-ride that requires that the optimizer's SetGBinVar be called first
-	m_varMin = varMin = 0.01; // 0.0001;
+	m_varMin = varMin;
 
 	// varMax *= 1.5; // 2.0;
 	// if (!IsApproxEqual(m_varMax, varMax))
@@ -317,8 +317,6 @@ REAL
 
 			// set fractions to histo
 			pVOIT->GetHistogram()->SetVarFracVolumes(m_volMainMinVar, m_volMainMaxVar);
-			dynamic_cast<CHistogramWithGradient*>(pVOIT->GetHistogram())->vInput = &vInput;
-			dynamic_cast<CHistogramWithGradient*>(pVOIT->GetHistogram())->vInputTrans = &vInputTrans;
 
 			// trigger change
 			pVOIT->GetHistogram()->OnVolumeChange(); //NULL, NULL);

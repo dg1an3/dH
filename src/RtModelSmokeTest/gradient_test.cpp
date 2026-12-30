@@ -7,7 +7,7 @@
 //
 // The analytic gradient holds the adaptive variance fixed, whereas central
 // differences let it move with the beamlet weights. So with the transform slope
-// variance on, the two legitimately differ and only the direction is checked.
+// variance on, the two legitimately differ and the limits are wider.
 
 #include "stdafx.h"
 
@@ -51,7 +51,7 @@ int checkGradient(PhantomPlan& phantom, const char* when)
         }
         const double cosine = dot / std::sqrt(analytic2 * numeric2);
         const double ratio = std::sqrt(analytic2 / numeric2);
-        const bool ok = slopeVariance ? cosine > 0.0
+        const bool ok = slopeVariance ? cosine > 0.95 && std::fabs(ratio - 1.0) < 0.15
             : cosine > 0.95 && std::fabs(ratio - 1.0) < 0.05;
         std::printf("%s %s, slope variance %s: cosine %.4f, |analytic|/|numeric| %.4f\n",
             ok ? "PASS" : "FAIL", when, slopeVariance ? "on " : "off", cosine, ratio);

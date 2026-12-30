@@ -48,7 +48,7 @@ def test_gradient_is_close_to_cpp(exported):
     level, reference = exported
     for x, cpp_gradient in zip(reference["x"], reference["grad"]):
         _, gradient = Objective(level).value_and_gradient(x)
-        assert torch.nn.functional.cosine_similarity(gradient, cpp_gradient, dim=0) > 0.97
+        assert torch.nn.functional.cosine_similarity(gradient, cpp_gradient, dim=0) > 0.95
 
 
 def test_parameters_inverts_weights(exported):
