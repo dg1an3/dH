@@ -12,9 +12,7 @@ set(BRIMSTONE_SOURCES
     Brimstone.cpp
     BrimstoneDoc.cpp
     BrimstoneView.cpp
-    DvhViewHtml.cpp
     MainFrm.cpp
-    OptGraphHtml.cpp
     OptThread.cpp
     PlanSetupDlg.cpp
     PlanarView.cpp
@@ -28,9 +26,7 @@ set(BRIMSTONE_HEADERS
     Brimstone.h
     BrimstoneDoc.h
     BrimstoneView.h
-    DvhViewHtml.h
     MainFrm.h
-    OptGraphHtml.h
     OptThread.h
     PlanSetupDlg.h
     PlanarView.h
@@ -105,18 +101,14 @@ add_custom_command(TARGET Brimstone POST_BUILD
     VERBATIM
 )
 
-# vtk.js planar-view assets, served through a virtual host mapped to
-# <exe dir>\webassets\planar. The directory arrives with the WebView2 planar
-# view (PR #53); until that merges it is absent on main, so copy only if it
-# exists at configure time.
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/webassets")
-    add_custom_command(TARGET Brimstone POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/webassets" "$<TARGET_FILE_DIR:Brimstone>/webassets"
-        COMMENT "Brimstone: deploying webassets"
-        VERBATIM
-    )
-endif()
+# Pages for the WebView2 panels (planar, DVH, convergence), each served through
+# a virtual host mapped to its folder under <exe dir>\webassets.
+add_custom_command(TARGET Brimstone POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/webassets" "$<TARGET_FILE_DIR:Brimstone>/webassets"
+    COMMENT "Brimstone: deploying webassets"
+    VERBATIM
+)
 
 # IPP runtime DLLs (ipps*, ippcore*) from the oneAPI bin dir, as the vcxproj
 # post-build copies them. vcpkg's applocal deploy handles the vcpkg DLLs

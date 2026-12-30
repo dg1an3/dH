@@ -452,8 +452,6 @@ xcopy /y /i /e "$(ProjectDir)webassets" "$(OutDir)webassets\"</Command>
     <ClCompile Include="OptThread.cpp" />
     <ClCompile Include="PlanarView.cpp" />
     <ClCompile Include="WebView2Host.cpp" />
-    <ClCompile Include="OptGraphHtml.cpp" />
-    <ClCompile Include="DvhViewHtml.cpp" />
     <ClCompile Include="PlanSetupDlg.cpp" />
     <ClCompile Include="PrescriptionBar.cpp">
       <CompileAsManaged Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</CompileAsManaged>
@@ -494,8 +492,6 @@ xcopy /y /i /e "$(ProjectDir)webassets" "$(OutDir)webassets\"</Command>
     <ClInclude Include="OptThread.h" />
     <ClInclude Include="PlanarView.h" />
     <ClInclude Include="WebView2Host.h" />
-    <ClInclude Include="OptGraphHtml.h" />
-    <ClInclude Include="DvhViewHtml.h" />
     <ClInclude Include="PlanSetupDlg.h" />
     <ClInclude Include="PrescriptionBar.h">
       <FileType>CppControl</FileType>
@@ -522,6 +518,8 @@ xcopy /y /i /e "$(ProjectDir)webassets" "$(OutDir)webassets\"</Command>
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="webassets\convergence\index.html" />
+    <None Include="webassets\dvh\index.html" />
     <None Include="webassets\planar\index.html" />
     <None Include="webassets\planar\vtk.js" />
   </ItemGroup>

@@ -14,8 +14,6 @@
 #include "BrimstoneView.h"
 #include "PrescriptionToolbar.h"
 #include "MainFrm.h"
-#include "OptGraphHtml.h"
-#include "DvhViewHtml.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -23,6 +21,37 @@
 static char THIS_FILE[] = __FILE__;
 #endif
 
+
+/////////////////////////////////////////////////////////////////////////////
+// Shows <exe dir>\webassets\<name>\index.html in a web panel. The folder is
+//	mapped to the virtual host "<name>.assets", so that the page can load other
+//	files from beside it (as the planar view does with vtk.js).
+static void NavigateToAsset(CWebView2Host& web, const std::wstring& name)
+{
+	wchar_t exePath[MAX_PATH] = { 0 };
+	GetModuleFileNameW(NULL, exePath, MAX_PATH);
+	std::wstring dir(exePath);
+	const size_t slash = dir.find_last_of(L"\\/");
+	if (slash != std::wstring::npos)
+		dir.resize(slash);
+	const std::wstring assets = dir + L"\\webassets\\" + name;
+
+	if (GetFileAttributesW((assets + L"\\index.html").c_str()) == INVALID_FILE_ATTRIBUTES)
+	{
+		// say so in the panel, which would otherwise just be blank
+		const std::wstring html =
+			L"<body style=\"background:#0b0b0f;color:#ff8080;font:13px 'Segoe UI',sans-serif\">"
+			L"<p>webassets\\" + name + L"\\index.html was not found.</p>"
+			L"<p>Copy the webassets folder from src\\Brimstone to the folder that "
+			L"contains Brimstone.exe, then restart Brimstone.</p></body>";
+		web.NavigateToString(html.c_str());
+		return;
+	}
+
+	const std::wstring host = name + L".assets";
+	web.SetVirtualHostMapping(host.c_str(), assets.c_str());
+	web.Navigate((L"https://" + host + L"/index.html").c_str());
+}
 
 /////////////////////////////////////////////////////////////////////////////
 // CBrimstoneView
@@ -724,9 +753,7 @@ int
 
 	m_wndPlanarView.SetWindowLevel((REAL) 1.0 / 0.8, 0.4, 1);
 
-	// WebView2 + vtk.js replacement for the GDI planar view. The vtk.js bundle is
-	//	too large to inline, so it is served from a webassets folder deployed next
-	//	to the exe and exposed to the page through a virtual host mapping. The GDI
+	// WebView2 + vtk.js replacement for the GDI planar view. The GDI
 	//	m_wndPlanarView stays alive (it still receives Series/dose pointers) but is
 	//	hidden beneath the web view; slice pixels are pushed to the page instead.
 	//	Set BRIMSTONE_LEGACY_PLANAR=1 to skip the web view and keep the GDI view
@@ -737,19 +764,10 @@ int
 		&& legacyPlanar[0] != L'0';
 	if (!bLegacyPlanar)
 	{
-		wchar_t exePath[MAX_PATH] = { 0 };
-		GetModuleFileNameW(NULL, exePath, MAX_PATH);
-		std::wstring dir(exePath);
-		const size_t slash = dir.find_last_of(L"\\/");
-		if (slash != std::wstring::npos)
-			dir.resize(slash);
-		const std::wstring assets = dir + L"\\webassets\\planar";
-
 		m_webPlanar.Create(NULL, NULL, WS_VISIBLE | WS_CHILD | WS_CLIPSIBLINGS,
 			CRect(0, 0, 200, 200), this, /* nID */ 117);
 		m_webPlanar.SetMessageHandler([this](const std::wstring& m) { OnPlanarMessage(m); });
-		m_webPlanar.SetVirtualHostMapping(L"planar.assets", assets.c_str());
-		m_webPlanar.Navigate(L"https://planar.assets/index.html");
+		NavigateToAsset(m_webPlanar, L"planar");
 		m_wndPlanarView.ShowWindow(SW_HIDE);
 	}
 
@@ -767,7 +785,7 @@ int
 	m_webDVH.Create(NULL, NULL, WS_VISIBLE | WS_CHILD | WS_CLIPSIBLINGS,
 		CRect(0, 200, 200, 400), this, /* nID */ 116);
 	m_webDVH.SetMessageHandler([this](const std::wstring& msg) { OnDvhMessage(msg); });
-	m_webDVH.NavigateToString(g_dvhViewHtml);
+	NavigateToAsset(m_webDVH, L"dvh");
 	m_graphDVH.ShowWindow(SW_HIDE);
 
 	// create the graph window
@@ -786,13 +804,11 @@ int
 	m_graphIterations.AddDataSeries(m_pIterDS[3]);
 
 	// WebView2 iteration/convergence chart. Placeholder geometry here; the real
-	//	rectangle (bottom-right quadrant) is set in OnSize. Phase 1: load a
-	//	self-contained test page to verify the WebView2 integration renders inside
-	//	the view. It sits over m_graphIterations, which still receives data so the
-	//	existing GDI flow is left untouched until the chart takes over.
+	//	rectangle (bottom-right quadrant) is set in OnSize. It sits
+	//	over m_graphIterations, which still receives data.
 	m_webChart.Create(NULL, NULL, WS_VISIBLE | WS_CHILD | WS_CLIPSIBLINGS,
 		CRect(0, 400, 200, 600), this, /* nID */ 115);
-	m_webChart.NavigateToString(g_optGraphHtml);
+	NavigateToAsset(m_webChart, L"convergence");
 
 	// hide the legacy GDI iteration graph -- the WebView2 chart takes its place.
 	//	The data series remain attached to m_graphIterations so the existing
