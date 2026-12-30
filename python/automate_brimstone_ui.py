@@ -175,7 +175,17 @@ def run_plan_setup(app, main_win, beam_count, isocenter):
     main_win.wait("ready", timeout=10)
 
 
-def set_structure_prescription(main_win, struct_cfg):
+def set_checkbox(checkbox, checked):
+    # pywinauto's check() and uncheck() only change how the checkbox looks. The
+    # dialog has to be told as well, or its BN_CLICKED handler does not run.
+    if checked:
+        checkbox.check()
+    else:
+        checkbox.uncheck()
+    checkbox.notify_parent(win32defines.BN_CLICKED)
+
+
+def select_structure(main_win, name):
     # CPrescriptionToolbar is a CDialogBar docked in the main frame -- its
     # controls are reachable as descendants of the main window
     struct_select = main_win.child_window(control_id=IDC_STRUCTSELECT, class_name="ComboBox")
@@ -184,8 +194,12 @@ def set_structure_prescription(main_win, struct_cfg):
     # populates the list only in response to that notification
     struct_select.notify_parent(win32defines.CBN_DROPDOWN)
     time.sleep(0.2)
-    struct_select.select(struct_cfg["name"])
+    struct_select.select(name)
     time.sleep(0.3)
+
+
+def set_structure_prescription(main_win, struct_cfg):
+    select_structure(main_win, struct_cfg["name"])
 
     struct_type = main_win.child_window(control_id=IDC_STRUCTTYPE, class_name="ComboBox")
     struct_type.select(struct_cfg["type"])  # auto-creates the KLDivTerm w/ default interval
@@ -209,7 +223,7 @@ def set_structure_prescription(main_win, struct_cfg):
         dose1_edit = main_win.child_window(control_id=IDC_DOSE1_EDIT2, class_name="Edit")
         dose2_edit = main_win.child_window(control_id=IDC_DOSE2_EDIT2, class_name="Edit")
 
-        set_interval_btn.check()  # OnBnClickedBtnSetinterval: enables the dose edit boxes
+        set_checkbox(set_interval_btn, True)  # OnBnClickedBtnSetinterval: enables the dose edit boxes
         # The dose edits hold Gy as a plain integer: OnBnClickedBtnSetinterval reads
         # the box and divides by 100 to get the internal value (Gy/100), which is why
         # the display path at PrescriptionToolbar.cpp:150 multiplies GetMinDose() by
@@ -217,7 +231,14 @@ def set_structure_prescription(main_win, struct_cfg):
         # writing Gy*100 here prescribes 100x the intended dose.
         dose1_edit.set_edit_text(str(int(round(dose_min))))
         dose2_edit.set_edit_text(str(int(round(dose_max))))
-        set_interval_btn.uncheck()  # commits SetInterval() on un-check
+        set_checkbox(set_interval_btn, False)  # commits SetInterval() on un-check
+
+        # selecting the structure again shows the interval that was really set
+        select_structure(main_win, struct_cfg["name"])
+        actual = (dose1_edit.window_text().strip(), dose2_edit.window_text().strip())
+        expected = (str(int(round(dose_min))), str(int(round(dose_max))))
+        if actual != expected:
+            raise RuntimeError(f"{struct_cfg['name']}: dose interval is {actual}, not {expected}")
 
     weight = struct_cfg.get("weight")
     if weight is not None:
