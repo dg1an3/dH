@@ -35,10 +35,12 @@ The solution contains three projects:
 - **Brimstone** (executable) - GUI application
 - **Graph** (library) - Visualization components
 
-### macOS (RtModel only)
+### macOS and Linux (RtModel only)
 
-RtModel and its headless tests also build with AppleClang, without MFC, IPP or
-the GUI. The first configure builds ITK and VXL from source through vcpkg.
+RtModel and its headless tests also build with AppleClang and GCC, without MFC,
+IPP or the GUI. The first configure builds ITK and VXL from source through vcpkg.
+On Linux, use the `linux-x64` preset in place of `macos-arm64`. File names are
+case-sensitive there, so `#include` lines have to match them exactly.
 ```bash
 export VCPKG_ROOT=/path/to/vcpkg
 cmake --preset macos-arm64
@@ -53,7 +55,8 @@ Kernel `.dat` files are read from the executable's directory, or from
 ### CI
 
 `.github/workflows/build.yml` builds and tests every pull request, and `main`, on
-Windows (RtModel, Graph and Brimstone, without IPP) and macOS (RtModel). The
+Windows (RtModel, Graph and Brimstone, without IPP) and Linux (RtModel). A run
+started by hand (Actions > Build and test > Run workflow) also does macOS. The
 dependencies are cached; changing `vcpkg.json` or the workflow's `VCPKG_COMMIT`
 builds ITK again, which is slow.
 
