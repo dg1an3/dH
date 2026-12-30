@@ -1,17 +1,23 @@
-// OptGraphHtml.cpp
-//
-// Copyright (C) 2nd Messenger Systems - U. S. Patent 7,369,645
-#include "stdafx.h"
-#include "OptGraphHtml.h"
+<!doctype html>
+<!--
+  Optimizer convergence chart, which replaces the legacy GDI iteration graph.
 
-// A dependency-free canvas convergence chart: one colored line per pyramid
-// level (matching the legacy graph -- L0/finest=red, L1=green, L2=blue,
-// L3/coarsest=magenta), plotting log10(KL) against the global iteration index,
-// with auto-scaled axes, grid, title, legend, and a readout of the hovered (or
-// latest) point's KL and F. KL rather than F because F = KL - w*H goes negative
-// under the entropy regularizer and cannot sit on a log axis.
-// addPoint()/resetChart() are installed on window for the host to call.
-const wchar_t* g_optGraphHtml = LR"HTML(<!doctype html>
+  A dependency-free canvas chart: one colored line per pyramid level (matching
+  the legacy graph: L0/finest=red, L1=green, L2=blue, L3/coarsest=magenta),
+  plotting log10(KL) against the global iteration index, with auto-scaled axes,
+  grid, title, legend, and a readout of the hovered (or latest) point's KL and F.
+  KL rather than F because F = KL - w*H goes negative under the entropy
+  regularizer and cannot sit on a log axis.
+
+  Self-contained: it can also be opened directly in a browser, and driven by
+  calling the functions below from the console.
+
+  host -> page (CWebView2Host::ExecScript, from CBrimstoneView):
+    addPoint(level, iteration, log10(KL), F, KL)   append a point to a level
+    resetChart()                 clear all levels (when optimization starts)
+
+  Copyright (C) 2nd Messenger Systems - U. S. Patent 7,369,645
+-->
 <html><head><meta charset="utf-8"><style>
   html,body{margin:0;height:100%;background:#0b0b0f;overflow:hidden;
     font:12px 'Segoe UI',Tahoma,sans-serif;color:#cccccc}
@@ -119,4 +125,3 @@ const wchar_t* g_optGraphHtml = LR"HTML(<!doctype html>
   resize(); loop();
 })();
 </script></body></html>
-)HTML";

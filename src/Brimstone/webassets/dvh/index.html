@@ -1,10 +1,28 @@
-// DvhViewHtml.cpp
-//
-// Copyright (C) 2nd Messenger Systems - U. S. Patent 7,369,645
-#include "stdafx.h"
-#include "DvhViewHtml.h"
+<!doctype html>
+<!--
+  DVH view: a dose-volume-histogram chart plus an interactive structure and
+  prescription editor. The editor has three lists (Target / OAR / None), each a
+  grid of Name/Color/Min/Max/Weight, with drag-to-reorder (priority) and
+  drag-between-lists (type).
 
-const wchar_t* g_dvhViewHtml = LR"HTML(<!doctype html>
+  Self-contained: it can also be opened directly in a browser, and driven by
+  calling the functions below from the console.
+
+  host -> page (CWebView2Host::ExecScript, from CBrimstoneView):
+    setStructures([{id,name,color,type,min,max,weight,priority,empty}, ...])
+      empty is set for a structure that has no DVH
+    setDvh([{id,color,target,pts:[[dose,vol],...]}, ...])
+    setLocked(true|false)        no editing while the optimizer is running
+  page -> host (window.chrome.webview.postMessage, pipe-delimited strings,
+  handled by CBrimstoneView::OnDvhMessage):
+    "type|<id>|<0|1|2>"          structure moved to None/Target/OAR
+    "weight|<id>|<w>"            weight edited
+    "interval|<id>|<min>|<max>"  min/max dose edited
+    "color|<id>|<rrggbb>"        color edited
+    "order|<id0>,<id1>,..."      full display order, giving the priorities
+
+  Copyright (C) 2nd Messenger Systems - U. S. Patent 7,369,645
+-->
 <html><head><meta charset="utf-8"><style>
   :root{--bg:#0b0b0f;--panel:#15151c;--line:#2a2a34;--txt:#cfcfd6;--dim:#8a8a95}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
@@ -49,7 +67,7 @@ const wchar_t* g_dvhViewHtml = LR"HTML(<!doctype html>
       <div class="rows"></div></div>
   </div>
 </div>
-)HTML" LR"HTML(
+
 <script>
 (function(){
   function post(s){ if(window.chrome&&window.chrome.webview) window.chrome.webview.postMessage(s); }
@@ -176,4 +194,3 @@ const wchar_t* g_dvhViewHtml = LR"HTML(<!doctype html>
   resize();
 })();
 </script></body></html>
-)HTML";
