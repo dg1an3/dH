@@ -45,8 +45,9 @@ public:
 private:
 	// accessor for target bins
 	const CVectorN<>& GetTargetBins() const;
-	const CVectorN<>& GetTargetGBins() const;
 public:
+	// the target histogram, convolved as the calculated one is
+	const CVectorN<>& GetTargetGBins() const;
 	// evaluates the term
 	virtual REAL Eval(CVectorN<> *pvGrad, const std::vector<BOOL>& arrInclude);
 

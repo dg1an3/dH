@@ -235,6 +235,22 @@ Uses ITK for image processing. Run with:
 python python/read_process_series.py
 ```
 
+### PyTorch Optimizer (prototype)
+
+`python/pybrimstone/torch_opt.py` optimizes a plan with PyTorch, on a GPU if there
+is one. It has the same KL objective as RtModel, but gets the gradient from one
+backward pass instead of one histogram per beamlet. It needs `torch` and `numpy`,
+and reads what the `plan_export` tool (built with the RtModel tests) writes from a
+saved plan:
+```bash
+plan_export plan.brim out/ --optimize               # or --phantom, for a test plan
+cd python
+python -m pybrimstone.torch_opt ../out/             # compare with the C++ optimizer
+python -m pybrimstone.torch_opt ../out/ --benchmark # time larger problems
+python -m pytest tests/test_torch_opt.py
+```
+Use `--device cuda|xpu|mps|cpu` to choose the device.
+
 ## Legal
 
 U.S. Patent 7,369,645
