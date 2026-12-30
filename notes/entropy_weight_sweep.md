@@ -14,7 +14,8 @@ right, so the two terms were combined with opposite signs and CG did not follow
 the gradient of F.
 
 Same DICOM series, isocenter, prescriptions and environment as in
-"Configuration" below. `H_max` is 135.2 at 5 beams and 189.2 at 7. Rows with
+"Configuration" below, except that External really was at 10-50 Gy here (see the
+correction there). `H_max` is 135.2 at 5 beams and 189.2 at 7. Rows with
 n > 1 show means; the third 1e-12 run at 5 beams is the pilot.
 
 ### 5 beams
@@ -97,8 +98,8 @@ reaches the lower F with a *higher* KL: it now trades dose fit for entropy as F 
 the old one did not manage to do.
 
 Even the old-gradient build gives lower KL than July (0.0037 against 0.0056 at 5
-beams, W=1e-12), so something else changed since then. The cause was not
-investigated. Do not compare these numbers with the July ones.
+beams, W=1e-12). External's interval is a likely cause: it was 0-30 Gy in July and
+10-50 Gy here. Do not compare these numbers with the July ones.
 
 ### Not rerun
 
@@ -203,7 +204,17 @@ Prescriptions:
 | Spinal Cord | OAR | 0-30 Gy | 2.5 | 1 |
 | Parotid(L) | OAR | 0-30 Gy | 0.15 | 1 |
 | Parotid(R) | OAR | 0-30 Gy | 0.15 | 1 |
-| External | OAR | 10-50 Gy | 0.15 | 2 |
+| External | OAR | 0-30 Gy (10-50 intended) | 0.15 | 2 |
+
+**Correction (2026-12-30):** this table first gave 10-50 Gy for External. The driver
+never applied the intervals it set: it changed the "Edit Interval" checkbox without
+the click that Brimstone acts on. Every structure kept the default for its type,
+60-70 Gy for a target and 0-30 Gy for an organ. Only External was meant to differ.
+This is fixed in `automate_brimstone_ui.py`, which now also reads the intervals back.
+
+The December rerun used a different driver, which is not available to check. Its
+results match 10-50 Gy: repeating the 7-beam plan gave KL 0.0029 and 0.0040 with
+entropy off and 0.0016 at W=5e-5, against 0.0046, and 0.0036 and 0.0045, at 0-30 Gy.
 
 Beamlet count is hardcoded in two independent places, both `nBeamletCount = 19`
 (`Brimstone/PlanSetupDlg.cpp:71`, `RtModel/PlanPyramid.cpp:113`), giving
@@ -216,6 +227,10 @@ iteration count (`Brimstone/OptThread.cpp:101-118`), so runs are comparable
 point to point.
 
 ## Prerequisite: dose-unit bug in the driver (fixed)
+
+> Correction (2026-12-30): the driver did write these values into the boxes, but
+> they were never applied (see "Configuration"). So the plans were not prescribed
+> 100x too high, and this fix did not change them.
 
 Before this sweep, `automate_brimstone_ui.py` wrote `int(dose_Gy * 100)` into the
 dose edit boxes. The boxes hold **Gy as a plain integer** --

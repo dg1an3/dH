@@ -179,3 +179,5 @@ run_brimstone_knee_7beam.bat
 - DICOM micro dataset: `C:\Users\Derek\Downloads\hnum_dicom_micro\dicom_micro`
 - Prescription (in `python/automate_brimstone_ui.py`): PTV 60-70 Gy w2.5;
   Spinal Cord 0-30 w2.5; Parotid(L/R) 0-30 w0.15; External 10-50 w0.15 prio2.
+  (Correction, 2026-12-30: the driver did not apply intervals then, so External was
+  really at 0-30.)
