@@ -49,7 +49,7 @@ public:
 	// the target histogram, convolved as the calculated one is
 	const CVectorN<>& GetTargetGBins() const;
 	// evaluates the term
-	virtual REAL Eval(CVectorN<> *pvGrad, const std::vector<BOOL>& arrInclude);
+	virtual REAL Eval(CVectorN<> *pv_dGBins);
 
 	// over-ride to create subcopy
 	virtual VOITerm *Clone();
@@ -74,8 +74,6 @@ private:
 	CVectorN<> m_vTarget_div_Calc;
 	CVectorN<> m_vTarget_div_Calc_EPS;
 	CVectorN<> m_vLogTarget_div_Calc;
-	CVectorN<> m_v_dx_Target_div_Calc;
-	CVectorN<> m_v_dVol_Target;
 
 	// use if cross entropy of calc w.r.t. target is needed
 	/// TODO: document this and get rid of it

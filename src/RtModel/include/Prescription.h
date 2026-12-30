@@ -67,6 +67,13 @@ public:
 		const CVectorN<>& vInputTrans,
 		const std::vector<BOOL>& arrInclude) const;
 
+	// last step in calculating the gradient -- given the partials with respect to
+	//	the two parts of the sum volume, forms those with respect to the input
+	void CalcInputGradient(const CHistogramWithGradient *pHisto, const CVectorN<>& vInput,
+		const CVectorN<>& vInputTrans,
+		const std::vector<REAL>& arr_dMaxVar, const std::vector<REAL>& arr_dMinVar,
+		CVectorN<>& vGrad) const;
+
 	// transform function from linear to other parameter space
 	virtual void Transform(CVectorN<> *pvInOut) const;
 	virtual void dTransform(CVectorN<> *pvInOut) const;
@@ -123,9 +130,6 @@ public:
 	//	the application (e.g. the target curves on the DVH graph)
 	typedef std::map<Structure *, itk::SmartPointer<VOITerm> > VOITMapType;
 	VOITMapType m_mapVOITs;
-
-	// helpers for Eval_TotalEntropy
-	mutable CVectorN<> m_vPartGrad;
 
 	// array of flags for element inclusion
 	std::vector<BOOL> m_arrIncludeElement;

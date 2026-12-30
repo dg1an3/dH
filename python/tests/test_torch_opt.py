@@ -43,12 +43,12 @@ def test_gradient_matches_finite_differences(exported):
         assert torch.allclose(gradient, numeric, atol=1e-6)
 
 
-def test_gradient_is_close_to_cpp(exported):
-    # not equal: see the module's description
+def test_gradient_matches_cpp(exported):
     level, reference = exported
     for x, cpp_gradient in zip(reference["x"], reference["grad"]):
         _, gradient = Objective(level).value_and_gradient(x)
-        assert torch.nn.functional.cosine_similarity(gradient, cpp_gradient, dim=0) > 0.95
+        assert torch.nn.functional.cosine_similarity(gradient, cpp_gradient, dim=0) > 0.998
+        assert float(gradient.norm()) == pytest.approx(float(cpp_gradient.norm()), rel=0.03)
 
 
 def test_parameters_inverts_weights(exported):

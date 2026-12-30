@@ -34,8 +34,9 @@ public:
 	// weight accessors
 	DECLARE_ATTRIBUTE(Weight, REAL);
 
-	// over-ride for real terms
-	virtual REAL Eval(CVectorN<> *pvGrad, const std::vector<BOOL>& arrInclude) = 0;
+	// over-ride for real terms: evaluates the term, and optionally its partial
+	//	derivatives with respect to the histogram's GBins
+	virtual REAL Eval(CVectorN<> *pv_dGBins) = 0;
 
 	// helper to create pyramid - constructs a copy, except with nScale + 1
 	virtual VOITerm *Clone() = 0;

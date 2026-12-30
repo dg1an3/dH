@@ -198,28 +198,12 @@ void
 	assert(IsApproxEqual(sum, 1.0));
 #endif
 
-	// derivative kernels are +dK/dx: the minus sign from differentiating
-	//	K(bin - dose) with respect to dose is applied in Get_dBins
-	m_bin_dKernelVarMax.SetDim(nNeighborhood * 2 + 1);
-    for (int nZ = -nNeighborhood; nZ <= nNeighborhood; nZ++)
-	{
-        m_bin_dKernelVarMax[nZ + nNeighborhood] = 
-			dx * dGauss<REAL>(nZ * dx, binKernelSigmaMax);
-	}
-
 	REAL binKernelSigmaMin = sqrt(varMin);
 	m_binKernelVarMin.SetDim(nNeighborhood * 2 + 1);
     for (int nZ = -nNeighborhood; nZ <= nNeighborhood; nZ++)
 	{
         m_binKernelVarMin[nZ + nNeighborhood] = 
 			dx * Gauss<REAL>(nZ * dx, binKernelSigmaMin);
-	}
-
-	m_bin_dKernelVarMin.SetDim(nNeighborhood * 2 + 1);
-    for (int nZ = -nNeighborhood; nZ <= nNeighborhood; nZ++)
-	{
-        m_bin_dKernelVarMin[nZ + nNeighborhood] = 
-			dx * dGauss<REAL>(nZ * dx, binKernelSigmaMin);
 	}
 
 	// make sure recompute bin scaled volume
@@ -779,20 +763,6 @@ void
 	m_bRecomputeCumBins = TRUE;
 	m_bRecomputeBinScaledVolume = TRUE;
 
-	//int nGroups = GetGroupCount();
-	for (int nAt = 0; nAt < (int) m_arr_bRecomputeBinVolume.size(); nAt++)
-	{
-		m_arr_bRecomputeBinVolume[nAt] = true;
-	}
-
-	// set recalc flag for dBins
-	for (int nAt = 0; nAt < (int) m_arr_bRecompute_dBins.size(); nAt++)
-	{
-		m_arr_bRecompute_dBins[nAt] = true;
-	}
-
-	// TODO: flag recompute dVolume_x_Region
-
 	// fire a change event
 	//GetChangeEvent().Fire();
 	this->DataHasBeenGenerated(); // Modified();
@@ -804,11 +774,6 @@ void
 	CHistogram::OnRegionChanged() // CObservableEvent * pEvt, void * pParam)
 	// called when region updated
 {
-	for (int nAt = 0; nAt < (int) m_arr_bRecompute_dVolumes_x_Region.size(); nAt++)
-	{
-		m_arr_bRecompute_dVolumes_x_Region[nAt] = true;
-	}
-
 	m_bRecomputeBins = TRUE;
 	m_bRecomputeCumBins = TRUE;
 

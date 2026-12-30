@@ -214,8 +214,8 @@ const CVectorN<>&
 
 ///////////////////////////////////////////////////////////////////////////////
 REAL 
-	KLDivTerm::Eval(CVectorN<> *pvGrad, const std::vector<BOOL>& arrInclude)
-	// evaluates the term (and optionally gradient)
+	KLDivTerm::Eval(CVectorN<> *pv_dGBins)
+	// evaluates the term (and optionally its partials with respect to the GBins)
 {
 	// trigger update of targets
 	OnHistogramBinningChange(); // NULL, NULL);
@@ -310,152 +310,31 @@ REAL
 	}
 
 	// if a gradient is needed
-	if (pvGrad)
+	if (pv_dGBins)
 	{
-#ifdef IPP_CALC_KLDIV
+		pv_dGBins->SetDim(calcGPDF.GetDim());
+		pv_dGBins->SetZero();
 
-		// if cross entropy, prepare some values
-		if (m_bTargetCrossEntropy)
+		for (int nAtBin = 0; nAtBin < calcGPDF.GetDim(); nAtBin++)
 		{
-			if (m_v_dx_Target_div_Calc.GetDim() < targetGPDF.GetDim())
-			{
-				m_v_dx_Target_div_Calc.SetDim(targetGPDF.GetDim());
-			}
-			m_v_dx_Target_div_Calc.SetZero();
-
-			// divide by derivative of log term (target / calc)
-			DivValues<REAL>(&m_v_dx_Target_div_Calc[0], 
-				&m_vTarget_div_Calc_EPS[0], &m_vTarget_div_Calc[0], targetGPDF.GetDim());
-
-			// multiply to form target / (calc * calc) (chain rule) term
-			DivValues<REAL>(&m_v_dx_Target_div_Calc[0], 
-				&m_vCalc_EPS[0], &m_v_dx_Target_div_Calc[0], __min(calcGPDF.GetDim(), targetGPDF.GetDim()));
-			if (calcGPDF.GetDim() < targetGPDF.GetDim())
-			{
-				DivValues<REAL>(&m_v_dx_Target_div_Calc[calcGPDF.GetDim()], 
-					&m_v_dx_Target_div_Calc[calcGPDF.GetDim()], EPS, targetGPDF.GetDim() - calcGPDF.GetDim());
-			}
-
-			// multiply (scale) by target GPDF
-			MultValues<REAL>(&m_v_dx_Target_div_Calc[0], 
-				&targetGPDF[0], &m_v_dx_Target_div_Calc[0], targetGPDF.GetDim());
-		}
-#endif
-		const int n_dVolCount = GetHistogram()->Get_dVolumeCount();
-		pvGrad->SetDim(n_dVolCount);
-		pvGrad->SetZero();
-
-		// iterate over the dVolumes
-		for (int nAt_dVol = 0; nAt_dVol < n_dVolCount; nAt_dVol++)
-		{
-			if (!arrInclude[nAt_dVol])
-			{
-				continue;
-			}
-
-			// get the dGPDF distribution
-			const CVectorN<>& arrCalc_dGPDF = GetHistogram()->Get_dGBins(nAt_dVol);
-
-			assert(arrCalc_dGPDF.GetDim() >= calcGPDF.GetDim());
+			const REAL calc = calcGPDF[nAtBin];
+			const REAL target = (nAtBin < targetGPDF.GetDim()) ? targetGPDF[nAtBin] : 0.0;
 			if (!m_bTargetCrossEntropy)
 			{
-				for (int nAtBin = 0; nAtBin < __max(targetGPDF.GetDim(), arrCalc_dGPDF.GetDim()); nAtBin++)
-				{
-					if (nAtBin < calcGPDF.GetDim() && nAtBin < targetGPDF.GetDim())
-					{
-						// u * v'
-						(*pvGrad)[nAt_dVol] += 
-							calcGPDF[nAtBin] 
-								* R(1.0) / (calcGPDF[nAtBin] / (targetGPDF[nAtBin] + EPS) + EPS) 
-									* arrCalc_dGPDF[nAtBin] / (targetGPDF[nAtBin] + EPS);
-
-						// + u' * v
-						(*pvGrad)[nAt_dVol] += 
-							arrCalc_dGPDF[nAtBin]
-								* log(calcGPDF[nAtBin] / (targetGPDF[nAtBin] + EPS) + EPS);
-					}
-					else if (nAtBin < calcGPDF.GetDim())
-					{
-						// u * v'
-						(*pvGrad)[nAt_dVol] += 
-							calcGPDF[nAtBin] 
-								* R(1.0) / (calcGPDF[nAtBin] / (EPS) + EPS) 
-									* arrCalc_dGPDF[nAtBin] / (EPS);
-
-						// + u' * v
-						(*pvGrad)[nAt_dVol] += 
-							arrCalc_dGPDF[nAtBin]
-								* log(calcGPDF[nAtBin] / (EPS) + EPS);
-
-					}
-					else if (nAtBin < arrCalc_dGPDF.GetDim() && nAtBin < targetGPDF.GetDim())
-					{
-						// u * v' = 0
-
-						// + u' * v
-						(*pvGrad)[nAt_dVol] += 
-							arrCalc_dGPDF[nAtBin]
-								* log(targetGPDF[nAtBin] + EPS);
-					}
-					else if (nAtBin < arrCalc_dGPDF.GetDim())
-					{
-						// u * v' = 0
-
-						// + u' * v
-						(*pvGrad)[nAt_dVol] += 
-							arrCalc_dGPDF[nAtBin]
-								* log(EPS);
-					} 
-				}
+				// d/dc of c * log(c / t)
+				const REAL ratio = calc / (target + EPS);
+				(*pv_dGBins)[nAtBin] = log(ratio + EPS) + ratio / (ratio + EPS);
 			}
-			else // if (m_bTargetCrossEntropy)
+			else
 			{
-#ifdef IPP_CALC_KLDIV
-			
-				int nFinalSize = __min(targetGPDF.GetDim(), arrCalc_dGPDF.GetDim());
-				if (m_v_dVol_Target.GetDim() < nFinalSize)
-				{
-					m_v_dVol_Target.SetDim(nFinalSize);
-				}
-				m_v_dVol_Target.SetZero();
-				MultValues<REAL>(&m_v_dVol_Target[0], 
-					&arrCalc_dGPDF[0], &m_v_dx_Target_div_Calc[0], nFinalSize);
-				::ippsSum_64f(&m_v_dVol_Target[0], nFinalSize, &(*pvGrad)[nAt_dVol]);
-
 				// d/dc of t * log(t / c) is negative
-				(*pvGrad)[nAt_dVol] *= R(-1.0);
-
-#else
-				for (int nAtBin = 0; nAtBin < __max(targetGPDF.GetDim(), arrCalc_dGPDF.GetDim()); nAtBin++)
-				{
-					if (nAtBin < calcGPDF.GetDim() && nAtBin < targetGPDF.GetDim())
-					{
-						// d/dc of t * log(t / c) is negative
-						(*pvGrad)[nAt_dVol] -= 
-							targetGPDF[nAtBin] 
-							* arrCalc_dGPDF[nAtBin]
-							* (targetGPDF[nAtBin] / ((calcGPDF[nAtBin] + EPS) * (calcGPDF[nAtBin] + EPS)))
-							/ (targetGPDF[nAtBin] / (calcGPDF[nAtBin] + EPS) + EPS);
-					}
-					else if (nAtBin < arrCalc_dGPDF.GetDim() && nAtBin < targetGPDF.GetDim())
-					{
-						// d/dc of t * log(t / c) is negative
-						(*pvGrad)[nAt_dVol] -= 
-							targetGPDF[nAtBin] 
-							* arrCalc_dGPDF[nAtBin]
-							* (targetGPDF[nAtBin] / ((EPS) * (EPS)))
-							/ (targetGPDF[nAtBin] / (EPS) + EPS);
-					} 
-				}
-#endif
+				const REAL ratio = target / (calc + EPS);
+				(*pv_dGBins)[nAtBin] = -target * ratio / (calc + EPS) / (ratio + EPS);
 			}
 		}
 
-		// now adjust or integral 
-		(*pvGrad) *= GetHistogram()->GetBinWidth();
-
-		// and weight
-		(*pvGrad) *= GetWeight();
+		// adjust for integral, and weight, as below
+		(*pv_dGBins) *= GetHistogram()->GetBinWidth() * GetWeight();
 	}
 
 	// now adjust or integral 

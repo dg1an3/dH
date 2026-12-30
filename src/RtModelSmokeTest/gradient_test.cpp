@@ -4,10 +4,6 @@
 //
 // The optimizer cannot be relied on to expose a gradient with the wrong sign:
 // its line search looks both ways, so it converges regardless.
-//
-// The analytic gradient holds the adaptive variance fixed, whereas central
-// differences let it move with the beamlet weights. So with the transform slope
-// variance on, the two legitimately differ and the limits are wider.
 
 #include "stdafx.h"
 
@@ -51,8 +47,7 @@ int checkGradient(PhantomPlan& phantom, const char* when)
         }
         const double cosine = dot / std::sqrt(analytic2 * numeric2);
         const double ratio = std::sqrt(analytic2 / numeric2);
-        const bool ok = slopeVariance ? cosine > 0.95 && std::fabs(ratio - 1.0) < 0.15
-            : cosine > 0.95 && std::fabs(ratio - 1.0) < 0.05;
+        const bool ok = cosine > 0.99 && std::fabs(ratio - 1.0) < 0.05;
         std::printf("%s %s, slope variance %s: cosine %.4f, |analytic|/|numeric| %.4f\n",
             ok ? "PASS" : "FAIL", when, slopeVariance ? "on " : "off", cosine, ratio);
         failures += ok ? 0 : 1;
