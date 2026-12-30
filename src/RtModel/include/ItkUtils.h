@@ -20,7 +20,7 @@
 #include <itkImageRegionIterator.h>
 #include <itkImageRegionIteratorWithIndex.h>
 
-#include <itkPolylineParametricPath.h>
+#include <itkPolyLineParametricPath.h>
 
 // normative voxel type
 typedef float VOXEL_REAL;

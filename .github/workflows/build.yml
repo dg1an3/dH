@@ -1,6 +1,8 @@
 # Builds everything and runs the tests on Windows (RtModel, Graph, Brimstone)
-# and macOS (RtModel). Intel IPP is not available here, so the Windows build
-# uses the plain loops instead.
+# and Linux (RtModel). Intel IPP is not available here, so the Windows build
+# uses the plain loops instead. A run started by hand (Actions > Build and test
+# > Run workflow) also does macOS, whose runners are too often unavailable to
+# wait for on every pull request.
 name: Build and test
 
 on:
@@ -24,19 +26,27 @@ env:
 jobs:
   build:
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    runs-on: >-
+      ${{ fromJSON('{
+        "Windows": "windows-2022",
+        "Linux": "ubuntu-24.04",
+        "macOS": "macos-26"
+      }')[matrix.name] }}
     # building ITK takes most of this; with the cache it is not needed
     timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Windows
-            os: windows-2022
-            preset: vs2022-x64-ci
-          - name: macOS
-            os: macos-26
-            preset: macos-arm64
+        name: >-
+          ${{ fromJSON(github.event_name == 'workflow_dispatch'
+          && '["Windows", "Linux", "macOS"]' || '["Windows", "Linux"]') }}
+    env:
+      PRESET: >-
+        ${{ fromJSON('{
+          "Windows": "vs2022-x64-ci",
+          "Linux": "linux-x64",
+          "macOS": "macos-arm64"
+        }')[matrix.name] }}
     defaults:
       run:
         shell: bash
@@ -67,10 +77,10 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/vcpkg-archives
-          key: vcpkg-${{ matrix.preset }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
+          key: vcpkg-${{ env.PRESET }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
           restore-keys: |
-            vcpkg-${{ matrix.preset }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}-
-            vcpkg-${{ matrix.preset }}-
+            vcpkg-${{ env.PRESET }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}-
+            vcpkg-${{ env.PRESET }}-
 
       - name: Configure (builds the dependencies that are not cached)
         id: configure
@@ -78,7 +88,7 @@ jobs:
           count() { find "$VCPKG_DEFAULT_BINARY_CACHE" -name '*.zip' | wc -l | tr -d ' '; }
           before=$(count)
           status=0
-          cmake --preset ${{ matrix.preset }} || status=$?
+          cmake --preset ${{ env.PRESET }} || status=$?
           if [ "$(count)" != "$before" ]; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
           exit $status
 
@@ -91,10 +101,10 @@ jobs:
           key: ${{ steps.deps.outputs.cache-primary-key }}
 
       - name: Build
-        run: cmake --build --preset ${{ matrix.preset }} --parallel
+        run: cmake --build --preset ${{ env.PRESET }} --parallel
 
       - name: Test
-        run: ctest --preset ${{ matrix.preset }} --parallel 3
+        run: ctest --preset ${{ env.PRESET }} --parallel 3
 
       - name: Upload vcpkg logs
         if: failure() && steps.configure.outcome == 'failure'
