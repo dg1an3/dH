@@ -3,11 +3,8 @@ Plan optimization in PyTorch, on a GPU if there is one.
 
 The same objective as RtModel's Prescription / KLDivTerm: the KL divergence
 between each structure's Gaussian-blurred dose-volume histogram and its target.
-Two things make it cheaper than the C++ version:
-
-  - dose is only calculated for voxels in a structure that has a prescription,
-    as no others affect the objective
-  - the gradient is one backward pass, instead of one histogram per beamlet
+It is cheaper than the C++ version because dose is only calculated for voxels in a
+structure that has a prescription, as no others affect the objective.
 
 It works from the arrays that the plan_export tool (src/RtModelSmokeTest) writes:
 
@@ -15,13 +12,9 @@ It works from the arrays that the plan_export tool (src/RtModelSmokeTest) writes
     python -m pybrimstone.torch_opt out/                # compare with C++
     python -m pybrimstone.torch_opt out/ --benchmark    # larger problems
 
-This is a prototype. It does not update the adaptive variance during the
-optimization as DynamicCovarianceOptimizer does, but holds it at the starting
-value, and it does not include the entropy term.
-
-The objective matches the C++ one to about 6 digits, but the gradients can differ
-by about 10%. This one is exact. The C++ one treats the adaptive variance as
-constant, though it depends on the beamlet weights.
+This is a prototype. It does not include the entropy term. Otherwise it takes the
+same steps as DynamicCovarianceOptimizer::MinimizeAdam, and the objective matches
+the C++ one to about 6 digits.
 """
 
 from __future__ import annotations

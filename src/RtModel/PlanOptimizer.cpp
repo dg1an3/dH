@@ -34,6 +34,11 @@ const REAL DEFAULT_GBINSIGMA	= 0.2;
 const char * const LEVELSIGMA_KEY	= "LevelSigma%i";
 const REAL DEFAULT_LEVELSIGMA[] = {8.0, 3.2, 1.3, 0.5, 0.25}; // { 8.0, 4.0, 2.0, 1.0, 0.5 };
 
+// number of Adam steps at each level, or 0 for conjugate gradient. (The tolerances
+//	below are only for the latter.)
+const char * const ADAMSTEPS_KEY	= "AdamSteps";
+const int DEFAULT_ADAMSTEPS		= 200;
+
 const char * const CGTOL_KEY		= "CGTolerance%i";
 const char * const LINETOL_KEY		= "Tolerance%i";
 
@@ -456,6 +461,9 @@ void
 
 		// set the variance range for the optimizer
 		pOptimizer->SetAdaptiveVariance(true, varMin, varMax);
+
+		// choose the optimization method
+		pOptimizer->SetAdamSteps(GetProfileInt(REG_KEY, ADAMSTEPS_KEY, DEFAULT_ADAMSTEPS));
 
 		// NOTE: the search-direction-covariance "free energy" diagnostic
 		//	(SetComputeFreeEnergy) is intentionally left OFF here. The objective

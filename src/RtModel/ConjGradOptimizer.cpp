@@ -102,6 +102,7 @@ DynamicCovarianceOptimizer::DynamicCovarianceOptimizer(DynamicCovarianceCostFunc
 	: // COptimizer(pFunc)
 	m_pCostFunction(pFunc)
 	, m_LineOptimizerTolerance(1e-4)
+	, m_AdamSteps(0)
 	, m_bCalcVar(false)
 	, m_bComputeFreeEnergy(false)
 	, m_varMin(0.0)
@@ -123,10 +124,6 @@ DynamicCovarianceOptimizer::DynamicCovarianceOptimizer(DynamicCovarianceCostFunc
 vnl_nonlinear_minimizer::ReturnCodes 
 	DynamicCovarianceOptimizer::minimize(vnl_vector<REAL>& vInit)
 {
-	LineProjectionFunction m_lineFunction(*m_pCostFunction);
-	vnl_brent_minimizer m_optimizeBrent(m_lineFunction);
-	m_optimizeBrent.set_x_tolerance(GetLineOptimizerTolerance());
-
 	// initialize, if we are calculating adaptive variance?
 	InitializeDynamicCovariance(vInit.size());
 
@@ -134,8 +131,87 @@ vnl_nonlinear_minimizer::ReturnCodes
 	// m_vFinalParam.SetDim(vInit.GetDim());
 	m_FinalParameter = vInit; // const_cast<CVectorN<>&>(vInit).GetVnlVector();
 
+	const ReturnCodes retCode = (GetAdamSteps() > 0) ? MinimizeAdam() : MinimizeConjGrad();
+
+	vInit = m_FinalParameter;
+
+	return retCode;
+
+}	// DynamicCovarianceOptimizer::minimize
+
+///////////////////////////////////////////////////////////////////////////////
+vnl_nonlinear_minimizer::ReturnCodes 
+	DynamicCovarianceOptimizer::MinimizeAdam()
+	// Adam (Kingma & Ba, 2015), with a step size that falls to zero along a cosine.
+	//	Takes a fixed number of steps, each needing one gradient and no line search:
+	//	the slope of the histogram objective jumps as voxels move between bins, and
+	//	that stops a line search early.
+	//
+	//	The adaptive variance stays as initialized, because updating it changes the
+	//	objective from one step to the next.
+	//
+	//	python/pybrimstone/torch_opt.py does the same, so that they can be compared.
+{
+	const REAL STEP_SIZE = 0.3;
+	const REAL DECAY_1 = 0.9;
+	const REAL DECAY_2 = 0.999;
+
+	const unsigned int nDim = m_FinalParameter.size();
+	m_vGrad.set_size(nDim);
+	vnl_vector<REAL> vMean(nDim, 0.0);
+	vnl_vector<REAL> vMeanSquare(nDim, 0.0);
+
+	ReturnCodes retCode = CONVERGED_XTOL;
+	for (num_iterations_ = 0; num_iterations_ < GetAdamSteps(); num_iterations_++)
+	{
+		m_pCostFunction->compute(m_FinalParameter, &m_FinalValue, &m_vGrad);
+		RTM_TRACE("iter %d: F=%.6g |gradF|=%.6g",
+			num_iterations_, (double) m_FinalValue, (double) m_vGrad.magnitude());
+
+		// the callback gets the point that was just evaluated
+		if (m_pCallbackFunc && !(*m_pCallbackFunc)(this, m_pCallbackParam))
+		{
+			retCode = FAILED_USER_REQUEST;
+			break;
+		}
+
+		// nothing to do, e.g. if no voxels of this level are in the structures
+		if (num_iterations_ == 0 && m_vGrad.magnitude() == 0.0)
+			break;
+
+		const REAL stepSize = STEP_SIZE 
+			* 0.5 * (1.0 + cos(PI * num_iterations_ / GetAdamSteps()));
+		const REAL correct1 = 1.0 - pow(DECAY_1, num_iterations_ + 1);
+		const REAL correct2 = 1.0 - pow(DECAY_2, num_iterations_ + 1);
+		for (unsigned int nAt = 0; nAt < nDim; nAt++)
+		{
+			vMean[nAt] = DECAY_1 * vMean[nAt] + (1.0 - DECAY_1) * m_vGrad[nAt];
+			vMeanSquare[nAt] = DECAY_2 * vMeanSquare[nAt] 
+				+ (1.0 - DECAY_2) * m_vGrad[nAt] * m_vGrad[nAt];
+			m_FinalParameter[nAt] -= stepSize * (vMean[nAt] / correct1)
+				/ (sqrt(vMeanSquare[nAt] / correct2) + 1e-8);
+		}
+	}
+
+	// the last step was not evaluated yet
+	m_FinalValue = m_pCostFunction->f(m_FinalParameter);
+
+	return retCode;
+
+}	// DynamicCovarianceOptimizer::MinimizeAdam
+
+///////////////////////////////////////////////////////////////////////////////
+vnl_nonlinear_minimizer::ReturnCodes 
+	DynamicCovarianceOptimizer::MinimizeConjGrad()
+	// Polak-Ribiere conjugate gradient, that updates the adaptive variance from the
+	//	directions searched so far
+{
+	LineProjectionFunction m_lineFunction(*m_pCostFunction);
+	vnl_brent_minimizer m_optimizeBrent(m_lineFunction);
+	m_optimizeBrent.set_x_tolerance(GetLineOptimizerTolerance());
+
 	// set the dimension of the current direction
-	m_vGrad.set_size(vInit.size());		// TODO: is this needed (check logic of compute)
+	m_vGrad.set_size(m_FinalParameter.size());		// TODO: is this needed (check logic of compute)
 
 	// evaluate the function at the initial point, storing
 	//		the gradient as the current direction
@@ -290,14 +366,12 @@ vnl_nonlinear_minimizer::ReturnCodes
 	//	retCode = FAILED_TOO_MANY_ITERATIONS;
 	//}
 
-	vInit = m_FinalParameter;
-
 	// return the last parameter vector
 	//m_vFinalParamTemp.SetDim(m_vFinalParam.size());
 	//m_vFinalParamTemp.GetVnlVector() = m_vFinalParam;
 	return retCode; // m_vFinalParamTemp;
 
-}	// CConjGradOptimizer::Optimize
+}	// DynamicCovarianceOptimizer::MinimizeConjGrad
 
 
 //////////////////////////////////////////////////////////////////////////////

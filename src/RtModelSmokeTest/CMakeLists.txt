@@ -35,11 +35,14 @@ foreach(_test plan_optimize_test gradient_test histogram_region_test plan_export
 endforeach()
 
 add_test(NAME plan_optimize_test COMMAND plan_optimize_test)
+add_test(NAME plan_optimize_test_conj_grad COMMAND plan_optimize_test)
 add_test(NAME gradient_test_kl COMMAND gradient_test)
 add_test(NAME gradient_test_cross_entropy COMMAND gradient_test)
 add_test(NAME histogram_region_test COMMAND histogram_region_test)
-set_tests_properties(plan_optimize_test histogram_region_test gradient_test_kl gradient_test_cross_entropy
+set_tests_properties(plan_optimize_test plan_optimize_test_conj_grad histogram_region_test gradient_test_kl gradient_test_cross_entropy
     PROPERTIES TIMEOUT 300)
+set_tests_properties(plan_optimize_test_conj_grad PROPERTIES
+    ENVIRONMENT "BRIMSTONE_PRESCRIPTION_ADAMSTEPS=0")
 set_tests_properties(gradient_test_cross_entropy PROPERTIES
     ENVIRONMENT "BRIMSTONE_KLDIVTERM_TARGETCROSSENTROPY=1")
 

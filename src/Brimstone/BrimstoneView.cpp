@@ -938,7 +938,6 @@ void
 }
 
 
-static int m_nTotalIter;
 static FILE *m_pOutFile = NULL;
 
 /////////////////////////////////////////////////////////////////////////////
@@ -947,8 +946,6 @@ void
 {
 	if (!m_bOptimizerRun)
 	{
-		m_nTotalIter = 0;
-
 		// clear iteration data matrix
 		CMatrixNxM<> mEmpty;
 		for (int nL = 0; nL < dH::Structure::MAX_SCALES; nL++)
@@ -1018,22 +1015,17 @@ LRESULT
 		if (pOID->m_kl > 0.0)
 		{
 			const double yVal = log10(pOID->m_kl);
-			m_pIterDS[pOID->m_nLevel]->AddDataPoint(MakeVector<2>(m_nTotalIter, yVal));
+			m_pIterDS[pOID->m_nLevel]->AddDataPoint(MakeVector<2>(pOID->m_nTotalIteration, yVal));
 
 			// feed the same point to the WebView2 convergence chart
 			CString strJs;
-			strJs.Format(_T("addPoint(%d,%d,%.6g,%.6g,%.6g)"), pOID->m_nLevel, m_nTotalIter,
+			strJs.Format(_T("addPoint(%d,%d,%.6g,%.6g,%.6g)"), pOID->m_nLevel, pOID->m_nTotalIteration,
 				yVal, (double) pOID->m_ofvalue, (double) pOID->m_kl);
 			m_webChart.ExecScript(strJs);
 		}
 
-		const int nUpdateEvery = 1;
-		if (m_nTotalIter % nUpdateEvery == 0)
-		{
-			GetDocument()->m_pOptimizer->SetStateVectorToPlan(pOID->m_vParam);
-			SendDvhCurvesToDvh();
-		}
-		m_nTotalIter++;
+		GetDocument()->m_pOptimizer->SetStateVectorToPlan(pOID->m_vParam);
+		SendDvhCurvesToDvh();
 
 		RedrawWindow(NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
 	}
