@@ -277,6 +277,7 @@ python -m pybrimstone.lung_plan LUNG1-003.npz out/ --setup-sigma 4 --breathing 1
 python -m pytest tests/test_lung_plan.py
 ```
 `lung_4d.py` reads the phases of a 4D CT and measures the breathing, for `optimize_plan`.
+`tumour_drift.py` infers how the tumour drifts between scans, by its free energy.
 `Level.build` in `torch_opt.py` makes the objective from any dose matrix and goals.
 Unlike RtModel, these plans do not change the histogram's blur with the beamlet weights
 (`slope_variance`): with it, the PTV's dose was less uniform. `--entropy WEIGHT` adds the
