@@ -138,7 +138,7 @@ def objective_regions(
 def shifted(doses: torch.Tensor, body: torch.Tensor, spacing: float, shift: torch.Tensor):
     """
     The dose [part, voxel] in the body's voxels when the patient is shift (x, y, z) mm
-    from where the plan has them. The dose stays where it is in the room: what changes in
+    from where the plan has them, or each voxel is by its own [voxel, xyz]. The dose stays where it is in the room: what changes in
     the way of the beams is left out, and there is none beyond the body.
     """
     volume = doses.new_zeros(len(doses), *body.shape)
@@ -159,13 +159,85 @@ class SetupShifts:
         self.body, self.spacing, self.sigma, self.count = body, spacing, sigma, count
         self.random = torch.Generator().manual_seed(seed)
 
+    def _pairs(self, axes: int) -> torch.Tensor:
+        half = torch.randn(self.count // 2, axes, generator=self.random)
+        return torch.cat([half, -half]).to(self.body.device)
+
     def draw(self) -> torch.Tensor:
         """[scenario, xyz] in mm"""
-        half = self.sigma * torch.randn(self.count // 2, 3, generator=self.random)
-        return torch.cat([half, -half]).to(self.body.device)
+        return self.sigma * self._pairs(3)
 
     def __call__(self, doses: torch.Tensor) -> torch.Tensor:
         return torch.stack([shifted(doses, self.body, self.spacing, s) for s in self.draw()])
+
+
+@dataclass
+class Breathing:
+    """
+    How the lungs and tumour move, towards the feet and front when breathing in. The motion
+    is around its average over time, where the CT is taken to be. How deep the breaths are
+    varies between patients, as a normal distribution that is cut off at 0.
+    """
+
+    depth: float  # mm from the end of one breath out to the breath in, on average
+    variation: float = 0.3  # standard deviation of the depth, as a part of it
+    forward: float = 0.3  # motion to the front, as a part of that to the feet
+    phases: int = 5
+
+    def path(self) -> torch.Tensor:
+        """
+        Where the tumour is for equal parts of the time [phase, xyz], for a depth of 1. It is
+        near the end of the breath out for longest: the breath in is the 4th power of a
+        cosine.
+        """
+        # from the end of the breath in to that of the breath out: the other half is the same
+        time = (torch.arange(self.phases) + 0.5) / self.phases
+        breath_in = torch.cos(math.pi / 2 * time) ** 4
+        up = breath_in.mean() - breath_in
+        return torch.stack([torch.zeros_like(up), self.forward * up, up], 1)
+
+
+def mobility(masks: dict[str, torch.Tensor], spacing: float) -> torch.Tensor:
+    """
+    The part of the tumour's motion that each voxel has [z, y, x]: all of it in the lungs
+    and GTV, and less further from them, to none at 15 mm.
+    """
+    moving = masks["GTV"] | masks["Lungs"] if "Lungs" in masks else masks["GTV"]
+    steps = [expand(moving, reach, spacing) for reach in (3.0, 6.0, 9.0, 12.0)]
+    return (moving.float() + sum(s.float() for s in steps)) / (1 + len(steps))
+
+
+class SetupAndBreathing(SetupShifts):
+    """
+    As SetupShifts, and the dose is the average over each patient's breathing. moves is
+    mobility's, in the body's voxels.
+    """
+
+    def __init__(self, body: torch.Tensor, spacing: float, sigma: float, breathing: Breathing,
+                 moves: torch.Tensor, count: int = 8, seed: int = 0):
+        super().__init__(body, spacing, sigma, count, seed)
+        self.breathing, self.moves = breathing, moves[:, None]
+
+    def __call__(self, doses: torch.Tensor) -> torch.Tensor:
+        breathing, path = self.breathing, self.breathing.path().to(self.body.device)
+        depths = breathing.depth * (1 + breathing.variation * self._pairs(1)).clamp(min=0)
+        return torch.stack([
+            sum(shifted(doses, self.body, self.spacing, shift + depth * self.moves * at)
+                for at in path) / len(path)
+            for shift, depth in zip(self.draw(), depths)
+        ])
+
+
+def scenarios_for(
+    masks: dict[str, torch.Tensor], spacing: float, sigma: float, breathing: Breathing | None,
+    level: int = 0, **options,
+) -> SetupShifts:
+    """The setup shifts, with or without breathing. options are those of SetupShifts."""
+    body = coarsen(masks["Body"], level) > 0
+    if breathing is None:
+        return SetupShifts(body, spacing * 2**level, sigma, **options)
+    moves = coarsen(mobility(masks, spacing), level)[body]
+    return SetupAndBreathing(body, spacing * 2**level, sigma, breathing, moves, **options)
 
 
 @dataclass
@@ -222,6 +294,7 @@ def optimize_plan(
     case: Case, matrices: list[tuple[list[Beam], torch.Tensor]], goals: dict = GOALS,
     steps: int = 200, slope_variance: bool = False, entropy_weight: float = 0.0,
     start: float = EQUAL_WEIGHT, setup_sigma: float = 0.0,
+    breathing: Breathing | None = None,
 ) -> LungPlan:
     """
     matrices are what dose_matrix returns for level 0, 1 and so on. The optimization goes
@@ -229,15 +302,16 @@ def optimize_plan(
     It scales them, in place, for equal weights to give the middle of the PTV's goal.
 
     With setup_sigma, in mm, the PTV's goal is for the GTV, and the KL is averaged over
-    random SetupShifts of the patient instead of adding a margin. The PTV still sets the
-    beams, the Ring and the scale.
+    random SetupShifts of the patient instead of adding a margin. With breathing, the dose
+    in each is the average over that. The PTV still sets the beams, the Ring and the scale.
 
     slope_variance (never on the coarsest of several levels) changes the histograms' blur with the weights, as RtModel does. Here that gives a worse PTV: the objective can then fall
     through the blur and not the dose. For LUNG1-003 at one resolution, D95 was 59.0 Gy with it and 60.4
     without, and D2 66.1 and 63.8, with similar doses to the organs.
     """
     points = goals["PTV"][1]
-    target = "GTV" if setup_sigma else "PTV"
+    uncertain = bool(setup_sigma or breathing)
+    target = "GTV" if uncertain else "PTV"
     goals = {target if name == "PTV" else name: goal for name, goal in goals.items()}
     names = [name for name in goals if name in case.masks]
     middle = (points[0][0] + points[-1][0]) / 2 * GY
@@ -245,9 +319,9 @@ def optimize_plan(
     for number, (beams, influence) in enumerate(matrices):
         regions = objective_regions(case.masks, names, number, target)
         ptv = objective_regions(case.masks, ["PTV"], number)[0]
-        scenarios.append(SetupShifts(
-            coarsen(case.masks["Body"], number) > 0, case.density.spacing[0] * 2**number,
-            setup_sigma, seed=number))
+        if uncertain:
+            scenarios.append(scenarios_for(case.masks, case.density.spacing[0], setup_sigma,
+                                           breathing, number, seed=number))
         in_ptv = float(influence.sum(1) @ ptv / ptv.sum())
         influence *= middle / EQUAL_WEIGHT / in_ptv
         coarsest = number > 0 and number == len(matrices) - 1
@@ -263,7 +337,7 @@ def optimize_plan(
         return finer_weights(weights, matrices[number + 1][0], matrices[number][0])
 
     result = optimize(levels, steps, start=start, finer=finer,
-                      scenarios=scenarios if setup_sigma else None)
+                      scenarios=scenarios or None)
     return LungPlan(
         case, matrices[0][0], levels[0], result.weights, result.objective,
         {"optimization": result.seconds},
@@ -272,14 +346,15 @@ def optimize_plan(
 
 def make_plan(
     case: Case, goals: dict = GOALS, steps: int = 200, entropy_weight: float = 0.0,
-    levels: int = 3, setup_sigma: float = 0.0, **options,
+    levels: int = 3, setup_sigma: float = 0.0,
+    breathing: Breathing | None = None, **options,
 ) -> LungPlan:
     """options are those of dose_matrix."""
     start = time.perf_counter()
     matrices = [dose_matrix(case, level=level, **options) for level in range(levels)]
     seconds = time.perf_counter() - start
     plan = optimize_plan(case, matrices, goals, steps, entropy_weight=entropy_weight,
-                         setup_sigma=setup_sigma)
+                         setup_sigma=setup_sigma, breathing=breathing)
     plan.seconds = {"dose matrix": seconds, **plan.seconds}
     return plan
 
@@ -319,18 +394,18 @@ def statistics(dose: torch.Tensor, masks: dict[str, torch.Tensor]) -> dict[str, 
     return out
 
 
-def setup_statistics(plan: LungPlan, sigma: float, count: int = 100) -> dict[str, float]:
+def setup_statistics(
+    plan: LungPlan, sigma: float, breathing: Breathing | None = None, count: int = 100,
+) -> dict[str, float]:
     """
-    What the GTV gets when the patient is shifted, by sigma mm along each axis: Gy, and %
-    of the shifts. These are not the shifts that the plan was optimized with.
+    What the GTV gets when the patient is shifted, by sigma mm along each axis, and
+    breathes: Gy, and % of the shifts. These are not the shifts that the plan was optimized with.
     """
     body, gtv = plan.case.masks["Body"], plan.case.masks["GTV"]
-    shifts = SetupShifts(body, plan.case.density.spacing[0], sigma, count, seed=12345)
-    dose, inside = plan.dose()[body][None], gtv[body]
-    d98 = torch.stack([
-        torch.quantile(shifted(dose, body, shifts.spacing, shift)[0][inside], 0.02)
-        for shift in shifts.draw()
-    ])
+    scenarios = scenarios_for(plan.case.masks, plan.case.density.spacing[0], sigma, breathing,
+                              count=count, seed=12345)
+    doses = scenarios(plan.dose()[body][None])[:, 0, gtv[body]]
+    d98 = torch.quantile(doses, 0.02, dim=1)
     return {"GTV D98, median": float(d98.median()),
             "GTV D98, 10th percentile": float(torch.quantile(d98, 0.1)),
             "GTV D98 above 95%": 100 * float((d98 >= 0.95 * PRESCRIPTION).float().mean())}
@@ -416,12 +491,16 @@ def main() -> None:
     parser.add_argument("--setup-sigma", type=float, default=0.0, metavar="MM",
                         help="allow for setup errors of this standard deviation along each axis, "
                              "instead of for the PTV's margin")
+    parser.add_argument("--breathing", type=float, default=0.0, metavar="MM",
+                        help="allow for motion of the lungs and tumour by this much on average, "
+                             "from breath out to breath in")
     args = parser.parse_args()
+    breathing = Breathing(args.breathing) if args.breathing else None
 
     case = Case.load(args.case, args.device)
     plan = make_plan(case, margin=args.margin, beams=args.beams, steps=args.steps,
                      entropy_weight=args.entropy, levels=args.levels,
-                     setup_sigma=args.setup_sigma)
+                     setup_sigma=args.setup_sigma, breathing=breathing)
     print(f"{case.name}: PTV {float(case.masks['PTV'].sum()) * math.prod(case.density.spacing) / 1e3:.0f}"
           f" cm3, {len(plan.weights)} beamlets, {len(plan.level.influence)} voxels")
     print(", ".join(f"{name} {value:.1f} s" for name, value in plan.seconds.items()))
@@ -436,9 +515,9 @@ def main() -> None:
         print(f"  {name:12s} " + ", ".join(
             f"{key} {value:.4g} ({others[key]:.4g})" for key, value in values.items()))
     print("  in Gy and %, with equal weights in brackets")
-    if args.setup_sigma:
-        results["setup shifts"] = setup_statistics(plan, args.setup_sigma)
-        print(f"  shifted by {args.setup_sigma:g} mm: " + ", ".join(
+    if args.setup_sigma or breathing:
+        results["setup shifts"] = setup_statistics(plan, args.setup_sigma, breathing)
+        print(f"  shifted by {args.setup_sigma:g} mm, breathing {args.breathing:g} mm: " + ", ".join(
             f"{key} {value:.4g}" for key, value in results["setup shifts"].items()))
 
     args.folder.mkdir(parents=True, exist_ok=True)

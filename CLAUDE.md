@@ -273,7 +273,7 @@ and 3 mm voxels; `--levels 1` for only the last). It takes 1 to 1.5 minutes and 
 18 GB on a GPU, and writes the dose, its statistics and a figure:
 ```bash
 python -m pybrimstone.lung_plan LUNG1-003.npz out/
-python -m pybrimstone.lung_plan LUNG1-003.npz out/ --setup-sigma 4  # allow for setup errors, mm
+python -m pybrimstone.lung_plan LUNG1-003.npz out/ --setup-sigma 4 --breathing 12  # allow for motion, mm
 python -m pytest tests/test_lung_plan.py
 ```
 `Level.build` in `torch_opt.py` makes the objective from any dose matrix and goals.
