@@ -42,6 +42,8 @@ BIN_MIN = -0.8  # what CHistogram::SetBinning makes of its default variance
 # Dose is in units of 100 Gy
 LEVEL_SIGMA = [0.2 / 8.0, 0.2 / 3.2, 0.2 / 1.3, 0.2 / 0.5]
 
+Scenarios = Callable[[torch.Tensor], torch.Tensor]  # see Objective
+
 
 @dataclass
 class Level:
@@ -176,10 +178,15 @@ class Objective:
     """
     The objective of one level, as a function of the optimizer's parameters: the KL
     divergence, less the entropy if that has a weight.
+
+    scenarios turns the dose [part, voxel] into that of each of a number of scenarios
+    [scenario, part, voxel], all as likely. The KL divergence is then their average, and
+    not that of the average histogram. It can draw others each time.
     """
 
-    def __init__(self, level: Level):
+    def __init__(self, level: Level, scenarios: "Scenarios | None" = None):
         self.level = level
+        self.scenarios = scenarios
         # enough bins for the highest dose that the beamlets can deliver
         highest = float(level.influence.clamp(min=0).sum(1).max()) * level.max_weight
         self.bins = math.ceil((highest - level.bin_min) / level.bin_width) + 2
@@ -216,14 +223,18 @@ class Objective:
         return blurred[:, 0]
 
     def histograms(self, x: torch.Tensor) -> torch.Tensor:
-        """Each term's blurred, normalized dose histogram [term, bin]."""
-        level = self.level
+        """Each term's blurred, normalized dose histogram [term, bin], without scenarios."""
+        return self._histograms(self._doses(x))
+
+    def _doses(self, x: torch.Tensor) -> torch.Tensor:
+        """Total dose, and the part of it that has the larger variance: [2, voxel]."""
         weights = self.weights(x)
-        max_fraction = self._max_var_fraction(x)
-        # total dose, and the part of it that has the larger variance
-        dose, dose_max = (
-            level.influence @ torch.stack([weights, weights * max_fraction], 1)
-        ).unbind(1)
+        parts = torch.stack([weights, weights * self._max_var_fraction(x)], 1)
+        return (self.level.influence @ parts).T
+
+    def _histograms(self, doses: torch.Tensor) -> torch.Tensor:
+        level = self.level
+        dose, dose_max = doses
         voxel_max = dose_max / dose.clamp(min=1e-8)
 
         # share each voxel between the two nearest bins
@@ -234,7 +245,7 @@ class Objective:
 
         def fill(voxel_weights):
             shares = level.regions * voxel_weights
-            bins = torch.zeros(len(level.names), self.bins, device=x.device, dtype=x.dtype)
+            bins = torch.zeros(len(level.names), self.bins, device=dose.device, dtype=dose.dtype)
             bins = bins.index_add(1, low, shares * (1 - high_part))
             return bins.index_add(1, low + 1, shares * high_part)
 
@@ -259,7 +270,12 @@ class Objective:
 
     def kl(self, x: torch.Tensor) -> torch.Tensor:
         """The weighted sum of the goals' KL divergences."""
-        calc = self.histograms(x)
+        doses = self._doses(x)
+        if self.scenarios is None:
+            return self._kl(self._histograms(doses))
+        return torch.stack([self._kl(self._histograms(d)) for d in self.scenarios(doses)]).mean()
+
+    def _kl(self, calc: torch.Tensor) -> torch.Tensor:
         target = self.target[:, : calc.shape[1]]
         kl = (calc * torch.log(calc / (target + EPS) + EPS)).sum(1)
         return (kl * self.level.term_weights).sum() * self.level.bin_width
@@ -297,12 +313,13 @@ class Result:
 def optimize(
     levels: list[Level], steps: int = 200, rate: float = 0.3, start: float = START_WEIGHT,
     finer: Callable[[torch.Tensor, int], torch.Tensor] | None = None,
+    scenarios: list[Scenarios] | None = None,
 ) -> Result:
     """
     Optimizes coarse to fine. levels[0] is the finest. start is each beamlet's weight
     at first, by default as in PlanOptimizer. finer(weights, number) turns the weights of
     the level before levels[number] into its own. By default each beam has a single row of
-    beamlets, as in RtModel.
+    beamlets, as in RtModel. scenarios has those of each level, see Objective.
 
     Uses Adam because it needs one gradient per step and no line search. The
     histogram's slope jumps as voxels move between bins, which stopped L-BFGS's
@@ -325,7 +342,7 @@ def optimize(
         # structures can fall between the voxels of the coarsest level
         if len(level.influence) == 0:
             continue
-        objective = Objective(level)
+        objective = Objective(level, scenarios and scenarios[number])
         x = objective.parameters(weights)
         optimizer = torch.optim.Adam([x], lr=rate)
         schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps)
@@ -338,7 +355,7 @@ def optimize(
 
     synchronize(device)
     seconds = time.perf_counter() - began
-    final = Objective(levels[0])
+    final = Objective(levels[0], scenarios and scenarios[0])
     return Result(weights, float(final(final.parameters(weights))), evaluations, seconds)
 
 

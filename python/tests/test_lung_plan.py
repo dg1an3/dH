@@ -5,6 +5,7 @@ LUNG1 cases: a water cylinder with two lungs, a cord and a tumour in the left lu
 
 import json
 import sys
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -12,10 +13,11 @@ import torch
 
 from pybrimstone import lung_plan
 from pybrimstone.lung_plan import (
-    LABELS, Case, coarsen, dose_matrix, expand, finer_weights, make_plan, objective_regions,
-    statistics,
+    LABELS, Case, SetupShifts, coarsen, dose_matrix, expand, finer_weights, make_plan,
+    objective_regions, setup_statistics, shifted, statistics,
 )
-from pybrimstone.torch_dose import Beam
+from pybrimstone.torch_dose import Beam, Kernel, influence_matrix
+from pybrimstone.torch_opt import Objective
 
 SPACING = 8.0
 QUICK = dict(margin=8.0, beams=5, beamlet=12.0, azimuths=4, reach=60.0)
@@ -135,6 +137,72 @@ def test_levels(path):
     assert result["PTV"]["D95"] > 54 and result["PTV"]["D2"] < 70
 
 
+def test_shifted_dose():
+    # a dose that is a slope in each direction, in a block of the grid
+    body = torch.zeros(8, 9, 10, dtype=torch.bool)
+    body[1:7, 1:8, 1:9] = True
+    z, y, x = (3.0 * i.float() for i in body.nonzero().T)
+    dose = x + 10 * y + 100 * z
+    inner = (x > 3) & (x < 21) & (y > 3) & (y < 18) & (z > 3) & (z < 15)
+    # a patient that moves to the left gets the dose from further left
+    out = shifted(torch.stack([dose, 2 * dose]), body, 3.0, torch.tensor([1.5, -3.0, 0.6]))
+    assert torch.allclose(out[0][inner], (dose + 1.5 - 30 + 60)[inner], rtol=1e-5)
+    assert torch.allclose(out[1], 2 * out[0])
+
+
+def test_shifted_dose_agrees_with_moving_the_beams(plan):
+    case, body = plan.case, plan.case.masks["Body"]
+    voxels, shift = body.flatten().nonzero()[:, 0], np.array([5.0, -4.0, 6.0])
+    # the patient moves by shift: from there, the beams move the other way
+    beams = [replace(b, isocentre=tuple(np.array(b.isocentre) - shift)) for b in plan.beams]
+    planned, moved = (
+        influence_matrix(case.density, fields, Kernel.load(6), voxels, azimuths=4, reach=60.0)
+        @ plan.weights for fields in (plan.beams, beams)
+    )
+    tensor = torch.tensor(shift, dtype=torch.float32)
+    right, wrong = (shifted(planned[None], body, SPACING, sign * tensor)[0] for sign in (1, -1))
+    high = moved > 0.1 * moved.max()
+
+    def error(dose):
+        return float((dose - moved)[high].square().mean().sqrt() / moved.max())
+    # 4%, 10% and 18%, in voxels of 8 mm
+    assert 2 * error(right) < error(planned) < error(wrong)
+
+
+def test_setup_shifts():
+    body = torch.ones(4, 4, 4, dtype=torch.bool)
+    draw = torch.cat([SetupShifts(body, 3.0, 4.0, count=2000).draw() for _ in range(2)])
+    assert draw.mean(0).abs().max() < 1e-4  # in opposite pairs
+    assert draw.std(0).tolist() == pytest.approx([4, 4, 4], rel=0.08)
+    shifts = SetupShifts(body, 3.0, 4.0)
+    assert not torch.equal(shifts.draw(), shifts.draw())
+    with pytest.raises(ValueError, match="even"):
+        SetupShifts(body, 3.0, 4.0, count=3)
+
+
+def test_objective_averages_the_scenarios(plan):
+    level = plan.level
+    x = Objective(level).parameters(plan.weights)
+    nominal = float(Objective(level).kl(x))
+    same = Objective(level, lambda doses: torch.stack([doses, doses]))
+    assert float(same.kl(x)) == pytest.approx(nominal, rel=1e-6)
+    half = float(Objective(level, lambda doses: doses[None] / 2).kl(x))
+    both = Objective(level, lambda doses: torch.stack([doses, doses / 2]))
+    assert float(both.kl(x)) == pytest.approx((nominal + half) / 2, rel=1e-5)
+
+
+def test_plan_with_shifts(path):
+    # it keeps the tumour's dose where a plan without margin or shifts does not
+    case = Case.load(path)
+    sigma, results = 6.0, []
+    for setup_sigma in (0.0, sigma):
+        plan = make_plan(case, steps=60, levels=2, setup_sigma=setup_sigma,
+                         **{**QUICK, "margin": 0.0 if not setup_sigma else 12.0})
+        results.append(setup_statistics(plan, sigma, count=40)["GTV D98, median"])
+    assert plan.level.names[0] == "GTV" and "PTV" not in plan.level.names
+    assert results[1] > results[0] + 3
+
+
 def test_statistics():
     masks = {name: torch.zeros(10, 10, 10, dtype=torch.bool) for name in ("GTV", "PTV", "Lungs")}
     masks["Body"] = torch.ones(10, 10, 10, dtype=torch.bool)
@@ -163,10 +231,11 @@ def test_command_line(path, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(lung_plan, "make_plan", lambda case, **o: make(case, **{**o, **QUICK}))
     out = tmp_path / "out"
     monkeypatch.setattr(sys, "argv", ["lung_plan", str(path), str(out), "--device", "cpu",
-                                      "--steps", "5", "--levels", "1"])
+                                      "--steps", "5", "--levels", "1", "--setup-sigma", "4"])
     lung_plan.main()
     assert "PTV" in capsys.readouterr().out
-    assert set(json.loads((out / "plan.json").read_text())) == {"optimized", "equal weights"}
+    results = json.loads((out / "plan.json").read_text())
+    assert set(results) == {"optimized", "equal weights", "setup shifts"}
     saved = np.load(out / "plan.npz")
     assert len(saved["weights"]) == len(saved["beam"]) == len(saved["beamlets"])
     assert saved["dose"].shape == saved["ptv"].shape == (14, 26, 34)

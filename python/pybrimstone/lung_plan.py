@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .torch_dose import Beam, Kernel, Volume, influence_matrix
+from .torch_dose import Beam, Kernel, Volume, _sample, influence_matrix
 from .torch_opt import LEVEL_SIGMA, MAX_WEIGHT, Goal, Level, Objective, default_device, optimize
 
 LABELS = ["Esophagus", "Heart", "Lung_L", "Lung_R", "Lungs", "SpinalCord", "GTV"]  # by bit
@@ -121,18 +121,51 @@ def finer_weights(weights: torch.Tensor, coarse: list[Beam], fine: list[Beam]) -
 
 
 def objective_regions(
-    masks: dict[str, torch.Tensor], names: list[str], level: int = 0
+    masks: dict[str, torch.Tensor], names: list[str], level: int = 0, target: str = "PTV"
 ) -> torch.Tensor:
     """
     The voxels that count for each goal: [goal, voxel], of the body's voxels. Where
-    another structure overlaps the PTV, only the PTV's goal counts. At a coarser level
-    it is the part of each voxel.
+    another structure overlaps the target, only the target's goal counts. At a coarser
+    level it is the part of each voxel.
     """
-    ptv, body = masks["PTV"], coarsen(masks["Body"], level) > 0
+    inside, body = masks[target], coarsen(masks["Body"], level) > 0
     return torch.stack([
-        coarsen(masks[name] if name == "PTV" else masks[name] & ~ptv, level)[body]
+        coarsen(masks[name] if name == target else masks[name] & ~inside, level)[body]
         for name in names
     ])
+
+
+def shifted(doses: torch.Tensor, body: torch.Tensor, spacing: float, shift: torch.Tensor):
+    """
+    The dose [part, voxel] in the body's voxels when the patient is shift (x, y, z) mm
+    from where the plan has them. The dose stays where it is in the room: what changes in
+    the way of the beams is left out, and there is none beyond the body.
+    """
+    volume = doses.new_zeros(len(doses), *body.shape)
+    volume[:, body] = doses
+    return _sample(volume, body.nonzero() + shift.flip(-1) / spacing)
+
+
+class SetupShifts:
+    """
+    Scenarios for Objective: the patient is shifted for the whole treatment, by sigma mm
+    (standard deviation) along each axis. Each call draws count others, in opposite pairs.
+    """
+
+    def __init__(self, body: torch.Tensor, spacing: float, sigma: float, count: int = 8,
+                 seed: int = 0):
+        if count < 2 or count % 2:
+            raise ValueError("the shifts are in pairs: count must be even")
+        self.body, self.spacing, self.sigma, self.count = body, spacing, sigma, count
+        self.random = torch.Generator().manual_seed(seed)
+
+    def draw(self) -> torch.Tensor:
+        """[scenario, xyz] in mm"""
+        half = self.sigma * torch.randn(self.count // 2, 3, generator=self.random)
+        return torch.cat([half, -half]).to(self.body.device)
+
+    def __call__(self, doses: torch.Tensor) -> torch.Tensor:
+        return torch.stack([shifted(doses, self.body, self.spacing, s) for s in self.draw()])
 
 
 @dataclass
@@ -188,24 +221,33 @@ def dose_matrix(
 def optimize_plan(
     case: Case, matrices: list[tuple[list[Beam], torch.Tensor]], goals: dict = GOALS,
     steps: int = 200, slope_variance: bool = False, entropy_weight: float = 0.0,
-    start: float = EQUAL_WEIGHT,
+    start: float = EQUAL_WEIGHT, setup_sigma: float = 0.0,
 ) -> LungPlan:
     """
     matrices are what dose_matrix returns for level 0, 1 and so on. The optimization goes
     from the last to the first, for steps at each, with RtModel's blur for the level.
     It scales them, in place, for equal weights to give the middle of the PTV's goal.
 
+    With setup_sigma, in mm, the PTV's goal is for the GTV, and the KL is averaged over
+    random SetupShifts of the patient instead of adding a margin. The PTV still sets the
+    beams, the Ring and the scale.
+
     slope_variance (never on the coarsest of several levels) changes the histograms' blur with the weights, as RtModel does. Here that gives a worse PTV: the objective can then fall
     through the blur and not the dose. For LUNG1-003 at one resolution, D95 was 59.0 Gy with it and 60.4
     without, and D2 66.1 and 63.8, with similar doses to the organs.
     """
-    names = [name for name in goals if name in case.masks]
     points = goals["PTV"][1]
+    target = "GTV" if setup_sigma else "PTV"
+    goals = {target if name == "PTV" else name: goal for name, goal in goals.items()}
+    names = [name for name in goals if name in case.masks]
     middle = (points[0][0] + points[-1][0]) / 2 * GY
-    levels = []
+    levels, scenarios = [], []
     for number, (beams, influence) in enumerate(matrices):
-        regions = objective_regions(case.masks, names, number)
-        ptv = regions[names.index("PTV")]
+        regions = objective_regions(case.masks, names, number, target)
+        ptv = objective_regions(case.masks, ["PTV"], number)[0]
+        scenarios.append(SetupShifts(
+            coarsen(case.masks["Body"], number) > 0, case.density.spacing[0] * 2**number,
+            setup_sigma, seed=number))
         in_ptv = float(influence.sum(1) @ ptv / ptv.sum())
         influence *= middle / EQUAL_WEIGHT / in_ptv
         coarsest = number > 0 and number == len(matrices) - 1
@@ -220,7 +262,8 @@ def optimize_plan(
     def finer(weights, number):
         return finer_weights(weights, matrices[number + 1][0], matrices[number][0])
 
-    result = optimize(levels, steps, start=start, finer=finer)
+    result = optimize(levels, steps, start=start, finer=finer,
+                      scenarios=scenarios if setup_sigma else None)
     return LungPlan(
         case, matrices[0][0], levels[0], result.weights, result.objective,
         {"optimization": result.seconds},
@@ -229,13 +272,14 @@ def optimize_plan(
 
 def make_plan(
     case: Case, goals: dict = GOALS, steps: int = 200, entropy_weight: float = 0.0,
-    levels: int = 3, **options,
+    levels: int = 3, setup_sigma: float = 0.0, **options,
 ) -> LungPlan:
     """options are those of dose_matrix."""
     start = time.perf_counter()
     matrices = [dose_matrix(case, level=level, **options) for level in range(levels)]
     seconds = time.perf_counter() - start
-    plan = optimize_plan(case, matrices, goals, steps, entropy_weight=entropy_weight)
+    plan = optimize_plan(case, matrices, goals, steps, entropy_weight=entropy_weight,
+                         setup_sigma=setup_sigma)
     plan.seconds = {"dose matrix": seconds, **plan.seconds}
     return plan
 
@@ -273,6 +317,23 @@ def statistics(dose: torch.Tensor, masks: dict[str, torch.Tensor]) -> dict[str, 
     outside = dose[masks["Body"] & ~ptv]
     out["Body - PTV"] = {"mean": float(outside.mean()), "max": float(outside.max())}
     return out
+
+
+def setup_statistics(plan: LungPlan, sigma: float, count: int = 100) -> dict[str, float]:
+    """
+    What the GTV gets when the patient is shifted, by sigma mm along each axis: Gy, and %
+    of the shifts. These are not the shifts that the plan was optimized with.
+    """
+    body, gtv = plan.case.masks["Body"], plan.case.masks["GTV"]
+    shifts = SetupShifts(body, plan.case.density.spacing[0], sigma, count, seed=12345)
+    dose, inside = plan.dose()[body][None], gtv[body]
+    d98 = torch.stack([
+        torch.quantile(shifted(dose, body, shifts.spacing, shift)[0][inside], 0.02)
+        for shift in shifts.draw()
+    ])
+    return {"GTV D98, median": float(d98.median()),
+            "GTV D98, 10th percentile": float(torch.quantile(d98, 0.1)),
+            "GTV D98 above 95%": 100 * float((d98 >= 0.95 * PRESCRIPTION).float().mean())}
 
 
 def figure(plan: LungPlan, path: Path) -> None:
@@ -352,17 +413,22 @@ def main() -> None:
                         help="resolutions to optimize in turn, down to 3 mm voxels")
     parser.add_argument("--entropy", type=float, default=0.0, metavar="WEIGHT",
                         help="minimize KL - WEIGHT * entropy. See notes/entropy_weight_sweep.md")
+    parser.add_argument("--setup-sigma", type=float, default=0.0, metavar="MM",
+                        help="allow for setup errors of this standard deviation along each axis, "
+                             "instead of for the PTV's margin")
     args = parser.parse_args()
 
     case = Case.load(args.case, args.device)
     plan = make_plan(case, margin=args.margin, beams=args.beams, steps=args.steps,
-                     entropy_weight=args.entropy, levels=args.levels)
+                     entropy_weight=args.entropy, levels=args.levels,
+                     setup_sigma=args.setup_sigma)
     print(f"{case.name}: PTV {float(case.masks['PTV'].sum()) * math.prod(case.density.spacing) / 1e3:.0f}"
           f" cm3, {len(plan.weights)} beamlets, {len(plan.level.influence)} voxels")
     print(", ".join(f"{name} {value:.1f} s" for name, value in plan.seconds.items()))
     objective, dose = Objective(plan.level), plan.dose()
-    before = objective(objective.parameters(plan.equal_weights()))
-    print(f"objective {float(before):.4g} with equal weights, {plan.objective:.4g} optimized")
+    before, after = (float(objective(objective.parameters(weights)))
+                     for weights in (plan.equal_weights(), plan.weights))
+    print(f"objective without shifts {before:.4g} with equal weights, {after:.4g} optimized")
     results = {"optimized": statistics(dose, case.masks),
                "equal weights": statistics(plan.dose(plan.equal_weights()), case.masks)}
     for name, values in results["optimized"].items():
@@ -370,6 +436,10 @@ def main() -> None:
         print(f"  {name:12s} " + ", ".join(
             f"{key} {value:.4g} ({others[key]:.4g})" for key, value in values.items()))
     print("  in Gy and %, with equal weights in brackets")
+    if args.setup_sigma:
+        results["setup shifts"] = setup_statistics(plan, args.setup_sigma)
+        print(f"  shifted by {args.setup_sigma:g} mm: " + ", ".join(
+            f"{key} {value:.4g}" for key, value in results["setup shifts"].items()))
 
     args.folder.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
