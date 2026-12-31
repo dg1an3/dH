@@ -1,16 +1,16 @@
 """
-A 3D plan for a LUNG1 (NSCLC-Radiomics) case, on one resolution.
+A 3D plan for a LUNG1 (NSCLC-Radiomics) case.
 
     python -m pybrimstone.lung_plan LUNG1-003.npz out/
 
 It reads the cases that Morphome prepares: a CT and structures on a 3 mm grid of
-224 x 160 x 96 voxels. The PTV is the tumour (GTV) and a margin, the beams are evenly
+224 x 160 x 96 voxels, and optimizes at 12, 6 and then 3 mm. The PTV is the tumour (GTV) and a margin, the beams are evenly
 spaced around the patient, the dose is torch_dose's and the objective torch_opt's.
 It writes the plan (plan.npz), its dose statistics (plan.json) and a figure (plan.png).
 
 It is for research: the goals are typical of 60 Gy in 30 fractions, but nobody has
-checked them, and the dose is not a clinical calculation. See torch_dose.py. The CT has
-no couch, and is cut off at the ends of the grid.
+checked them, and the dose is not a clinical calculation. See torch_dose.py. The CT is cut
+off at the ends of the grid, and the body in some cases has pieces of the couch.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ import numpy as np
 import torch
 
 from .torch_dose import Beam, Kernel, Volume, influence_matrix
-from .torch_opt import MAX_WEIGHT, Goal, Level, Objective, default_device, optimize
+from .torch_opt import LEVEL_SIGMA, MAX_WEIGHT, Goal, Level, Objective, default_device, optimize
 
 LABELS = ["Esophagus", "Heart", "Lung_L", "Lung_R", "Lungs", "SpinalCord", "GTV"]  # by bit
 GY = 0.01  # the objective's unit of dose is 100 Gy, as in RtModel
@@ -89,14 +89,45 @@ def expand(mask: torch.Tensor, margin: float, spacing: float) -> torch.Tensor:
     return near[0, 0] > 0.5
 
 
-def objective_regions(masks: dict[str, torch.Tensor], names: list[str]) -> torch.Tensor:
+def coarsen(values: torch.Tensor, level: int) -> torch.Tensor:
+    """The average in blocks of 2^level voxels along each axis."""
+    if level == 0:
+        return values.float()
+    if any(n % 2**level for n in values.shape):
+        raise ValueError(f"a grid of {tuple(values.shape)} voxels has no level {level}")
+    return torch.nn.functional.avg_pool3d(values.float()[None, None], 2**level)[0, 0]
+
+
+def finer_weights(weights: torch.Tensor, coarse: list[Beam], fine: list[Beam]) -> torch.Tensor:
+    """
+    The fine beams' weights, interpolated between the coarse beamlets around each. At the
+    edge, only those that exist count: RtModel takes the others to be 0.
+    """
+    out, first = [], 0
+    for before, after in zip(coarse, fine):
+        part = weights[first : first + len(before.beamlets)]
+        first += len(before.beamlets)
+        apart = np.abs(after.beamlets[:, None] - before.beamlets) / np.array(before.size)
+        share = np.maximum(1 - apart, 0).prod(-1)
+        alone = share.sum(1) < 1e-6  # beyond all of them: take the nearest
+        share[alone, (apart[alone] ** 2).sum(-1).argmin(1)] = 1
+        share /= share.sum(1, keepdims=True)
+        out.append(torch.as_tensor(share, device=weights.device, dtype=weights.dtype) @ part)
+    return torch.cat(out)
+
+
+def objective_regions(
+    masks: dict[str, torch.Tensor], names: list[str], level: int = 0
+) -> torch.Tensor:
     """
     The voxels that count for each goal: [goal, voxel], of the body's voxels. Where
-    another structure overlaps the PTV, only the PTV's goal counts.
+    another structure overlaps the PTV, only the PTV's goal counts. At a coarser level
+    it is the part of each voxel.
     """
-    ptv = masks["PTV"]
+    ptv, body = masks["PTV"], coarsen(masks["Body"], level) > 0
     return torch.stack([
-        (masks[name] if name == "PTV" else masks[name] & ~ptv)[masks["Body"]] for name in names
+        coarsen(masks[name] if name == "PTV" else masks[name] & ~ptv, level)[body]
+        for name in names
     ])
 
 
@@ -123,12 +154,13 @@ class LungPlan:
 
 def dose_matrix(
     case: Case, *, margin: float = 10.0, beams: int = 7, beamlet: float = 5.0, energy: int = 6,
-    **options,
+    level: int = 0, **options,
 ) -> tuple[list[Beam], torch.Tensor]:
     """
     Adds the PTV and Ring to the case's masks. Returns the beams, and the dose of each
     beamlet in the body's voxels [voxel, beamlet], not yet scaled. margin is the PTV's,
-    around the GTV, in mm. options are those of beam_dose.
+    around the GTV, in mm. Each level doubles the size of the voxels and beamlets.
+    options are those of beam_dose.
     """
     if "GTV" not in case.masks:
         raise ValueError(f"{case.name} has no GTV")
@@ -136,51 +168,70 @@ def dose_matrix(
     h, body = volume.spacing[0], masks["Body"]
     masks["PTV"] = expand(masks["GTV"], margin, h) & body
     masks["Ring"] = expand(masks["PTV"], RING, h) & body & ~masks["PTV"]
+    size = beamlet * 2**level
     fields = [
-        Beam.covering(masks["PTV"], volume, 360 * n / beams, (beamlet, beamlet))
+        Beam.covering(masks["PTV"], volume, 360 * n / beams, (size, size))
         for n in range(beams)
     ]
-    voxels = body.flatten().nonzero()[:, 0]
+    if level:
+        shift = (2**level - 1) / 2 * h
+        volume = Volume(coarsen(volume.values, level), (h * 2**level,) * 3,
+                        tuple(o + shift for o in volume.origin))
+    voxels = (coarsen(body, level) > 0).flatten().nonzero()[:, 0]
     return fields, influence_matrix(volume, fields, Kernel.load(energy), voxels, **options)
 
 
 def optimize_plan(
-    case: Case, beams: list[Beam], influence: torch.Tensor, goals: dict = GOALS, steps: int = 200,
-    slope_variance: bool = False, entropy_weight: float = 0.0,
+    case: Case, matrices: list[tuple[list[Beam], torch.Tensor]], goals: dict = GOALS,
+    steps: int = 200, slope_variance: bool = False, entropy_weight: float = 0.0,
+    start: float = EQUAL_WEIGHT,
 ) -> LungPlan:
     """
-    Scales influence, in place, for equal weights to give the middle of the PTV's goal.
+    matrices are what dose_matrix returns for level 0, 1 and so on. The optimization goes
+    from the last to the first, for steps at each, with RtModel's blur for the level.
+    It scales them, in place, for equal weights to give the middle of the PTV's goal.
 
-    slope_variance changes the histograms' blur with the weights, as RtModel does on all
-    but its coarsest level. Here that gives a worse PTV: the objective can then fall
+    slope_variance (never on the coarsest of several levels) changes the histograms' blur with the weights, as RtModel does. Here that gives a worse PTV: the objective can then fall
     through the blur and not the dose. For LUNG1-003, D95 is 59.0 Gy with it and 60.4
     without, and D2 is 66.1 and 63.8, with similar doses to the organs.
     """
     names = [name for name in goals if name in case.masks]
-    regions = objective_regions(case.masks, names)
     points = goals["PTV"][1]
     middle = (points[0][0] + points[-1][0]) / 2 * GY
-    in_ptv = influence.sum(1)[regions[names.index("PTV")]].mean()
-    influence *= middle / EQUAL_WEIGHT / float(in_ptv)
-    level = Level.build(
-        influence, regions,
-        [Goal(n, goals[n][0], [(dose * GY, part) for dose, part in goals[n][1]]) for n in names],
-        len(beams), slope_variance=slope_variance, entropy_weight=entropy_weight,
-    )
-    result = optimize([level], steps, start=EQUAL_WEIGHT)
+    levels = []
+    for number, (beams, influence) in enumerate(matrices):
+        regions = objective_regions(case.masks, names, number)
+        ptv = regions[names.index("PTV")]
+        in_ptv = float(influence.sum(1) @ ptv / ptv.sum())
+        influence *= middle / EQUAL_WEIGHT / in_ptv
+        coarsest = number > 0 and number == len(matrices) - 1
+        levels.append(Level.build(
+            influence, regions,
+            [Goal(n, goals[n][0], [(dose * GY, part) for dose, part in goals[n][1]])
+             for n in names],
+            len(beams), sigma=LEVEL_SIGMA[number], entropy_weight=entropy_weight,
+            slope_variance=slope_variance and not coarsest,
+        ))
+
+    def finer(weights, number):
+        return finer_weights(weights, matrices[number + 1][0], matrices[number][0])
+
+    result = optimize(levels, steps, start=start, finer=finer)
     return LungPlan(
-        case, beams, level, result.weights, result.objective, {"optimization": result.seconds}
+        case, matrices[0][0], levels[0], result.weights, result.objective,
+        {"optimization": result.seconds},
     )
 
 
 def make_plan(
-    case: Case, goals: dict = GOALS, steps: int = 200, entropy_weight: float = 0.0, **options
+    case: Case, goals: dict = GOALS, steps: int = 200, entropy_weight: float = 0.0,
+    levels: int = 3, **options,
 ) -> LungPlan:
     """options are those of dose_matrix."""
     start = time.perf_counter()
-    beams, influence = dose_matrix(case, **options)
+    matrices = [dose_matrix(case, level=level, **options) for level in range(levels)]
     seconds = time.perf_counter() - start
-    plan = optimize_plan(case, beams, influence, goals, steps, entropy_weight=entropy_weight)
+    plan = optimize_plan(case, matrices, goals, steps, entropy_weight=entropy_weight)
     plan.seconds = {"dose matrix": seconds, **plan.seconds}
     return plan
 
@@ -292,14 +343,16 @@ def main() -> None:
     parser.add_argument("--device", default=default_device(), help="cuda, xpu, mps or cpu")
     parser.add_argument("--margin", type=float, default=10.0, help="from GTV to PTV, mm")
     parser.add_argument("--beams", type=int, default=7)
-    parser.add_argument("--steps", type=int, default=200)
+    parser.add_argument("--steps", type=int, default=200, help="at each level")
+    parser.add_argument("--levels", type=int, default=3,
+                        help="resolutions to optimize in turn, down to 3 mm voxels")
     parser.add_argument("--entropy", type=float, default=0.0, metavar="WEIGHT",
                         help="minimize KL - WEIGHT * entropy. See notes/entropy_weight_sweep.md")
     args = parser.parse_args()
 
     case = Case.load(args.case, args.device)
     plan = make_plan(case, margin=args.margin, beams=args.beams, steps=args.steps,
-                     entropy_weight=args.entropy)
+                     entropy_weight=args.entropy, levels=args.levels)
     print(f"{case.name}: PTV {float(case.masks['PTV'].sum()) * math.prod(case.density.spacing) / 1e3:.0f}"
           f" cm3, {len(plan.weights)} beamlets, {len(plan.level.influence)} voxels")
     print(", ".join(f"{name} {value:.1f} s" for name, value in plan.seconds.items()))
