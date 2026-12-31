@@ -42,7 +42,7 @@ coordinates of DICOM: x to the patient's left, y to the back, z to the head.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -364,11 +364,22 @@ def beam_dose(
 
 
 def influence_matrix(
-    density: Volume, beams: list[Beam], kernel: Kernel, voxels: torch.Tensor, **options
+    density: Volume, beams: list[Beam], kernel: Kernel, voxels: torch.Tensor,
+    beamlets_at_once: int = 128, **options,
 ) -> torch.Tensor:
     """
     The dose of every beamlet, beam after beam, in some of the density's voxels,
-    given as flat indices: [voxel, beamlet]. options are beam_dose's.
+    given as flat indices: [voxel, beamlet]. options are beam_dose's. beamlets_at_once
+    limits the memory that a wide beam needs.
     """
     positions = density.positions(voxels)
-    return torch.cat([beam_dose(density, b, kernel, **options).at(positions) for b in beams], 1)
+    # filled in place: joining the beams afterwards would need twice the memory
+    out = torch.empty(len(positions), sum(len(b.beamlets) for b in beams), device=positions.device)
+    first = 0
+    for beam in beams:
+        for start in range(0, len(beam.beamlets), beamlets_at_once):
+            part = replace(beam, beamlets=beam.beamlets[start : start + beamlets_at_once])
+            last = first + len(part.beamlets)
+            out[:, first:last] = beam_dose(density, part, kernel, **options).at(positions)
+            first = last
+    return out

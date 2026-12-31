@@ -260,12 +260,24 @@ RtModel only calculates dose in the isocentre slice, with scatter only in that s
 (`NUM_THETA` is 2), and copies it to the others. `python/pybrimstone/torch_dose.py`
 calculates 3D beamlet doses with the same kernels: a 2D grid of beamlets per beam, and
 scatter in all directions that depends on the density. `influence_matrix` returns
-[voxel, beamlet], as `torch_opt.Level` has. No plans use it yet. Its 6 MV attenuation is
+[voxel, beamlet], as `torch_opt.Level` has. Its 6 MV attenuation is
 0.049 cm2/g, to match real beams, and not RtModel's 0.0277: doses differ at depth.
 ```bash
 cd python
 python -m pytest tests/test_torch_dose.py
 ```
+
+`python/pybrimstone/lung_plan.py` makes a 3D plan with it for a LUNG1 case (3 mm grid,
+tumour and margin, 7 beams), with the same objective as RtModel at a single resolution.
+It takes 1 to 1.5 minutes and up to 18 GB on a GPU, and writes the dose, its statistics
+and a figure:
+```bash
+python -m pybrimstone.lung_plan LUNG1-003.npz out/
+python -m pytest tests/test_lung_plan.py
+```
+`Level.build` in `torch_opt.py` makes the objective from any dose matrix and goals.
+Unlike RtModel, these plans do not change the histogram's blur with the beamlet weights
+(`slope_variance`): with it, the PTV's dose was less uniform.
 
 ## Legal
 
