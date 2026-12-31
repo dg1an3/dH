@@ -31,16 +31,20 @@ from .torch_opt import LEVEL_SIGMA, MAX_WEIGHT, Goal, Level, Objective, default_
 LABELS = ["Esophagus", "Heart", "Lung_L", "Lung_R", "Lungs", "SpinalCord", "GTV"]  # by bit
 GY = 0.01  # the objective's unit of dose is 100 Gy, as in RtModel
 PRESCRIPTION = 60.0  # Gy, the least that the PTV should get
-EQUAL_WEIGHT = MAX_WEIGHT / 4  # the start: beamlets can get 4 times stronger
+# The start, and what the prescription is scaled to. Beamlets can get 3 times stronger: with
+# more, a few strong ones make a hot spot where they enter the body, which is too small a
+# part of any region for the goals to prevent. See notes/lung_goals.md.
+EQUAL_WEIGHT = MAX_WEIGHT / 3
 RING = 20.0  # mm around the PTV
 
 # The goals (dose in Gy, part of the volume that gets it). The objective pulls the
 # histogram towards these from both sides: an organ that gets less than its goal adds to
 # it as well, so they start steeply, for most of the volume to get little. Without the
-# Ring, a hot spot next to the PTV would be too small a part of the body to matter.
+# Ring, a hot spot next to the PTV would be too small a part of the body to matter. The
+# highest dose can end a few Gy above a goal's: the SpinalCord's 30 gives a maximum up to 35.
 GOALS = {
     "PTV": (2.5, [(60, 1), (64, 0)]),
-    "SpinalCord": (0.5, [(0, 1), (5, 0.5), (40, 0)]),
+    "SpinalCord": (0.5, [(0, 1), (5, 0.5), (30, 0)]),
     "Esophagus": (0.25, [(0, 1), (5, 0.5), (20, 0.25), (55, 0)]),
     "Heart": (0.25, [(0, 1), (3, 0.3), (15, 0.1), (45, 0)]),
     "Lungs": (0.5, [(0, 1), (3, 0.5), (10, 0.25), (20, 0.15), (60, 0)]),
@@ -192,8 +196,8 @@ def optimize_plan(
     It scales them, in place, for equal weights to give the middle of the PTV's goal.
 
     slope_variance (never on the coarsest of several levels) changes the histograms' blur with the weights, as RtModel does. Here that gives a worse PTV: the objective can then fall
-    through the blur and not the dose. For LUNG1-003, D95 is 59.0 Gy with it and 60.4
-    without, and D2 is 66.1 and 63.8, with similar doses to the organs.
+    through the blur and not the dose. For LUNG1-003 at one resolution, D95 was 59.0 Gy with it and 60.4
+    without, and D2 66.1 and 63.8, with similar doses to the organs.
     """
     names = [name for name in goals if name in case.masks]
     points = goals["PTV"][1]

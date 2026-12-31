@@ -86,6 +86,7 @@ def test_plan(plan):
     # the start gives the PTV the middle of its goal
     assert float(equal[masks["PTV"]].mean()) == pytest.approx(62, rel=1e-3)
     assert (dose[~masks["Body"]] == 0).all()
+    assert float(plan.weights.max()) <= 3.001 * float(plan.equal_weights()[0])
     before, after = statistics(equal, masks), statistics(dose, masks)
     assert after["PTV"]["D95"] > 54 and after["PTV"]["D2"] < 70
     assert after["PTV"]["conformity"] > before["PTV"]["conformity"]
