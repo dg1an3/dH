@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import torch
 
-from pybrimstone.torch_opt import Level, Objective, optimize, to_finer_level
+from pybrimstone.torch_opt import LEVEL_SIGMA, Goal, Level, Objective, optimize, to_finer_level
 
 DATA = Path(__file__).parent / "data" / "phantom_plan"
 
@@ -68,6 +68,27 @@ def test_to_finer_level_halves_at_the_edges():
     # as InvFiltIntensityMap: 3 beamlets to 7, of which the outer are outside
     fine = to_finer_level(torch.tensor([1.0, 2.0, 4.0]), beams=1, beamlets=7)
     assert fine.tolist() == [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 2.0]
+
+
+@pytest.mark.parametrize("number", [1, 2])
+def test_build_matches_cpp(number):
+    # the phantom's goals, which the C++ code turned into these arrays
+    cpp = Level.load(DATA / f"level{number}", dtype=torch.float64)
+    def interval(low, high):
+        return [(low + (high - low) * n / 3, 1 - n / 3) for n in range(4)]
+    goals = [Goal("PTV", 2.5, interval(0.6, 0.7)), Goal("OAR", 2.5, interval(0.0, 0.3))]
+    ours = Level.build(cpp.influence, cpp.regions, goals, cpp.beams, sigma=LEVEL_SIGMA[number])
+    for name in ("target", "kernel_min", "kernel_max", "adaptive_var"):
+        a, b = getattr(ours, name), getattr(cpp, name)
+        assert a.shape == b.shape and torch.allclose(a, b, atol=1e-7), name
+    for name in ("bin_min", "var_min", "var_max", "max_weight", "input_scale"):
+        assert getattr(ours, name) == pytest.approx(getattr(cpp, name))
+
+
+def test_goals_are_checked():
+    for points in ([(0, 1), (0, 0)], [(0, 0.9), (1, 0)], [(0, 1), (1, 0.5), (2, 0.6), (3, 0)]):
+        with pytest.raises(ValueError):
+            Goal("OAR", 1.0, points).target(-0.1, 0.01, [np.ones(1), np.ones(1)])
 
 
 def test_optimize_meets_the_goals():

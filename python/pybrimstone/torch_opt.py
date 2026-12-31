@@ -31,6 +31,11 @@ import torch
 
 EPS = 1e-5  # as in KLDivTerm.cpp
 START_WEIGHT = 1e-3  # as in PlanOptimizer::GetInitStateVector
+MAX_WEIGHT = 0.2  # as in SigmoidParams.h
+BIN_MIN = -0.8  # what CHistogram::SetBinning makes of its default variance
+# blur of the histograms at each pyramid level, finest first, as in PlanOptimizer.cpp.
+# Dose is in units of 100 Gy
+LEVEL_SIGMA = [0.2 / 8.0, 0.2 / 3.2, 0.2 / 1.3, 0.2 / 0.5]
 
 
 @dataclass
@@ -82,9 +87,77 @@ class Level:
             },
         )
 
+    @classmethod
+    def build(
+        cls, influence: torch.Tensor, regions: torch.Tensor, goals: "list[Goal]", beams: int,
+        max_weight: float = MAX_WEIGHT, sigma: float = LEVEL_SIGMA[0], bin_width: float = 0.01,
+        slope_variance: bool = True, input_scale: float = 0.5,
+    ) -> "Level":
+        """
+        A level from a dose matrix [voxel, beamlet], with the settings that RtModel uses.
+        regions [goal, voxel] says how much of each voxel counts for each goal. sigma is
+        that of the histogram's blur, in units of dose.
+        """
+        device, dtype = influence.device, influence.dtype
+        var_min, var_max = 0.25 * sigma**2, 1.5 * sigma**2
+        kernels = [_gaussian(var, var_max, bin_width) for var in (var_min, var_max)]
+        targets = [goal.target(BIN_MIN, bin_width, kernels) for goal in goals]
+        size = max(map(len, targets))
+
+        def array(values):
+            return torch.as_tensor(values, device=device, dtype=dtype)
+
+        return cls(
+            beams=beams,
+            names=[goal.name for goal in goals],
+            term_weights=array([goal.weight for goal in goals]),
+            influence=influence,
+            regions=regions.to(device=device, dtype=dtype),
+            target=array(np.stack([np.pad(t, (0, size - len(t))) for t in targets])),
+            kernel_min=array(kernels[0]),
+            kernel_max=array(kernels[1]),
+            adaptive_var=torch.full((influence.shape[1],), var_max, device=device, dtype=dtype),
+            bin_min=BIN_MIN, bin_width=bin_width, var_min=var_min, var_max=var_max,
+            slope_variance=slope_variance, input_scale=input_scale, max_weight=max_weight,
+            cpp_gradient_ms=math.nan,
+        )
+
     @property
     def beamlets(self) -> int:
         return self.influence.shape[1]
+
+
+def _gaussian(var: float, var_max: float, bin_width: float) -> np.ndarray:
+    """A histogram kernel, as CHistogram::SetGBinVar makes it: var_max sets its length."""
+    reach = math.ceil(8 * math.sqrt(var_max) / bin_width)
+    x = np.arange(-reach, reach + 1) * bin_width
+    return bin_width / math.sqrt(2 * math.pi * var) * np.exp(-(x**2) / (2 * var))
+
+
+@dataclass
+class Goal:
+    """
+    The dose-volume histogram that a structure should have, as points (dose, part of
+    the volume that gets at least that), from (lowest, 1) to (highest, 0).
+    """
+
+    name: str
+    weight: float
+    points: list[tuple[float, float]]
+
+    def target(self, bin_min: float, bin_width: float, kernels: list[np.ndarray]) -> np.ndarray:
+        """The blurred histogram, as in KLDivTerm::GetTargetGBins."""
+        doses, volumes = np.array(self.points, dtype=float).T
+        if (np.diff(doses) <= 0).any() or (np.diff(volumes) > 0).any():
+            raise ValueError(f"{self.name}: doses must increase, and volumes not")
+        if volumes[0] != 1 or volumes[-1] != 0:
+            raise ValueError(f"{self.name}: volumes must go from 1 to 0")
+        at = np.floor((doses - bin_min) / bin_width + 0.5).astype(int)
+        bins = np.zeros(at[-1] + 1)
+        for n in range(len(at) - 1):
+            bins[at[n] : at[n + 1] + 1] = (volumes[n] - volumes[n + 1]) / (doses[n + 1] - doses[n])
+        blurred = sum(np.convolve(bins, kernel) for kernel in kernels)
+        return blurred / blurred.sum()
 
 
 class Objective:
@@ -191,10 +264,12 @@ class Result:
     seconds: float
 
 
-def optimize(levels: list[Level], steps: int = 200, rate: float = 0.3) -> Result:
+def optimize(
+    levels: list[Level], steps: int = 200, rate: float = 0.3, start: float = START_WEIGHT
+) -> Result:
     """
-    Optimizes coarse to fine, starting as PlanOptimizer does. levels[0] is the
-    finest.
+    Optimizes coarse to fine. levels[0] is the finest. start is each beamlet's weight
+    at first, by default as in PlanOptimizer.
 
     Uses Adam because it needs one gradient per step and no line search. The
     histogram's slope jumps as voxels move between bins, which stopped L-BFGS's
@@ -202,10 +277,10 @@ def optimize(levels: list[Level], steps: int = 200, rate: float = 0.3) -> Result
     """
     device = levels[-1].influence.device
     synchronize(device)
-    start = time.perf_counter()
+    began = time.perf_counter()
     evaluations = 0
     first = levels[-1].influence
-    weights = torch.full((first.shape[1],), START_WEIGHT, device=device, dtype=first.dtype)
+    weights = torch.full((first.shape[1],), start, device=device, dtype=first.dtype)
 
     for number in reversed(range(len(levels))):
         level = levels[number]
@@ -226,7 +301,7 @@ def optimize(levels: list[Level], steps: int = 200, rate: float = 0.3) -> Result
         weights = objective.weights(x)
 
     synchronize(device)
-    seconds = time.perf_counter() - start
+    seconds = time.perf_counter() - began
     final = Objective(levels[0])
     return Result(weights, float(final(final.parameters(weights))), evaluations, seconds)
 

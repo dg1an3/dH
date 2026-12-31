@@ -133,6 +133,9 @@ def test_influence_matrix():
     assert influence.shape == (2, 3)
     assert influence[0, 0] == pytest.approx(float(influence[0, 1]), rel=1e-3)  # the centre
     assert influence[1, 2] > 5 * influence[1, 1]  # 10 mm to the back: u at gantry 90
+    parts = influence_matrix(density, beams, Kernel.load(6), voxels, beamlets_at_once=1,
+                             azimuths=4, reach=40)
+    assert torch.allclose(parts, influence, rtol=1e-3)
 
 
 def simulate(density, kernel, width, packets, seed=1):
