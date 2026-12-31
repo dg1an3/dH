@@ -5,6 +5,10 @@ data/phantom_plan holds levels 1 and 2 of `plan_export --phantom`: a water
 cylinder with a target, an organ at risk and 5 beams.
 """
 
+import json
+import math
+import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -49,6 +53,43 @@ def test_gradient_matches_cpp(exported):
         _, gradient = Objective(level).value_and_gradient(x)
         assert torch.nn.functional.cosine_similarity(gradient, cpp_gradient, dim=0) > 0.998
         assert float(gradient.norm()) == pytest.approx(float(cpp_gradient.norm()), rel=0.03)
+
+
+@pytest.mark.parametrize("number, expected", [
+    # C++ entropy at the two reference points: what F fell by, over the weight, when
+    # plan_export ran with BRIMSTONE_ENTROPY_WEIGHT=0.01 and BRIMSTONE_ENTROPY_SEPARABLE=1
+    (1, [45.17665688925, 48.71745139780]), (2, [21.36045624160, 23.12123197452]),
+])
+def test_entropy_matches_cpp(number, expected):
+    folder = DATA / f"level{number}"
+    level = Level.load(folder, dtype=torch.float64)
+    plain, free = Objective(level), Objective(replace(level, entropy_weight=0.01))
+    for x, entropy in zip(torch.from_numpy(np.load(folder / "ref_x.npy")), expected):
+        assert float(plain.entropy(x)) == pytest.approx(entropy, rel=1e-10)
+        assert float(free(x)) == pytest.approx(float(plain(x)) - 0.01 * entropy, rel=1e-10)
+
+
+def test_entropy_gradient():
+    level = Level.load(DATA / "level2", dtype=torch.float32)
+    objective = Objective(level)
+    # finite even where the weights are 0 or their maximum
+    x = torch.linspace(-300, 300, 13, requires_grad=True)
+    objective.entropy(x).backward()
+    q = torch.sigmoid(level.input_scale * x.detach())
+    expected = -level.input_scale**2 * x.detach() * q * (1 - q)
+    assert torch.allclose(x.grad, expected, atol=1e-6)
+    assert float(objective.entropy(torch.zeros(5))) == pytest.approx(5 * math.log(2))
+
+
+def test_softmax_entropy_is_refused(tmp_path):
+    shutil.copytree(DATA / "level2", tmp_path / "level2")
+    file = tmp_path / "level2" / "level.json"
+    meta = json.loads(file.read_text())
+    file.write_text(json.dumps({**meta, "entropy_weight": 0.01, "entropy_separable": True}))
+    assert Level.load(tmp_path / "level2").entropy_weight == 0.01
+    file.write_text(json.dumps({**meta, "entropy_weight": 0.01, "entropy_separable": False}))
+    with pytest.raises(ValueError, match="softmax"):
+        Level.load(tmp_path / "level2")
 
 
 def test_parameters_inverts_weights(exported):

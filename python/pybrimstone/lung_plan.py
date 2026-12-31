@@ -146,7 +146,7 @@ def dose_matrix(
 
 def optimize_plan(
     case: Case, beams: list[Beam], influence: torch.Tensor, goals: dict = GOALS, steps: int = 200,
-    slope_variance: bool = False,
+    slope_variance: bool = False, entropy_weight: float = 0.0,
 ) -> LungPlan:
     """
     Scales influence, in place, for equal weights to give the middle of the PTV's goal.
@@ -165,7 +165,7 @@ def optimize_plan(
     level = Level.build(
         influence, regions,
         [Goal(n, goals[n][0], [(dose * GY, part) for dose, part in goals[n][1]]) for n in names],
-        len(beams), slope_variance=slope_variance,
+        len(beams), slope_variance=slope_variance, entropy_weight=entropy_weight,
     )
     result = optimize([level], steps, start=EQUAL_WEIGHT)
     return LungPlan(
@@ -173,12 +173,14 @@ def optimize_plan(
     )
 
 
-def make_plan(case: Case, goals: dict = GOALS, steps: int = 200, **options) -> LungPlan:
+def make_plan(
+    case: Case, goals: dict = GOALS, steps: int = 200, entropy_weight: float = 0.0, **options
+) -> LungPlan:
     """options are those of dose_matrix."""
     start = time.perf_counter()
     beams, influence = dose_matrix(case, **options)
     seconds = time.perf_counter() - start
-    plan = optimize_plan(case, beams, influence, goals, steps)
+    plan = optimize_plan(case, beams, influence, goals, steps, entropy_weight=entropy_weight)
     plan.seconds = {"dose matrix": seconds, **plan.seconds}
     return plan
 
@@ -291,10 +293,13 @@ def main() -> None:
     parser.add_argument("--margin", type=float, default=10.0, help="from GTV to PTV, mm")
     parser.add_argument("--beams", type=int, default=7)
     parser.add_argument("--steps", type=int, default=200)
+    parser.add_argument("--entropy", type=float, default=0.0, metavar="WEIGHT",
+                        help="minimize KL - WEIGHT * entropy. See notes/entropy_weight_sweep.md")
     args = parser.parse_args()
 
     case = Case.load(args.case, args.device)
-    plan = make_plan(case, margin=args.margin, beams=args.beams, steps=args.steps)
+    plan = make_plan(case, margin=args.margin, beams=args.beams, steps=args.steps,
+                     entropy_weight=args.entropy)
     print(f"{case.name}: PTV {float(case.masks['PTV'].sum()) * math.prod(case.density.spacing) / 1e3:.0f}"
           f" cm3, {len(plan.weights)} beamlets, {len(plan.level.influence)} voxels")
     print(", ".join(f"{name} {value:.1f} s" for name, value in plan.seconds.items()))

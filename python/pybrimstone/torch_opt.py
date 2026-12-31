@@ -12,9 +12,13 @@ It works from the arrays that the plan_export tool (src/RtModelSmokeTest) writes
     python -m pybrimstone.torch_opt out/                # compare with C++
     python -m pybrimstone.torch_opt out/ --benchmark    # larger problems
 
-This is a prototype. It does not include the entropy term. Otherwise it takes the
-same steps as DynamicCovarianceOptimizer::MinimizeAdam, and the objective matches
-the C++ one to about 6 digits.
+With an entropy weight w it minimizes the free energy F = KL - w * H, as RtModel does
+when BRIMSTONE_ENTROPY_WEIGHT is set. H is the separable form
+(BRIMSTONE_ENTROPY_SEPARABLE=1): the sum of each beamlet's binary entropy, which is
+highest at half of the maximum weight. H grows with the number of beamlets.
+
+This is a prototype. It takes the same steps as DynamicCovarianceOptimizer::MinimizeAdam,
+and the objective matches the C++ one to about 6 digits.
 """
 
 from __future__ import annotations
@@ -59,11 +63,17 @@ class Level:
     input_scale: float
     max_weight: float
     cpp_gradient_ms: float  # what the C++ objective and gradient took
+    entropy_weight: float = 0.0
 
     @classmethod
     def load(cls, folder: Path, device="cpu", dtype=torch.float32) -> "Level":
         folder = Path(folder)
         meta = json.loads((folder / "level.json").read_text(encoding="utf-8", errors="replace"))
+
+        entropy_weight = meta.get("entropy_weight", 0.0)
+        if entropy_weight and not meta["entropy_separable"]:
+            raise ValueError("the softmax entropy is not supported: export the plan with "
+                             "BRIMSTONE_ENTROPY_SEPARABLE=1")
 
         def array(name):
             return torch.from_numpy(np.load(folder / f"{name}.npy")).to(device=device, dtype=dtype)
@@ -85,13 +95,14 @@ class Level:
                     "slope_variance", "input_scale", "max_weight", "cpp_gradient_ms",
                 )
             },
+            entropy_weight=entropy_weight,
         )
 
     @classmethod
     def build(
         cls, influence: torch.Tensor, regions: torch.Tensor, goals: "list[Goal]", beams: int,
         max_weight: float = MAX_WEIGHT, sigma: float = LEVEL_SIGMA[0], bin_width: float = 0.01,
-        slope_variance: bool = True, input_scale: float = 0.5,
+        slope_variance: bool = True, input_scale: float = 0.5, entropy_weight: float = 0.0,
     ) -> "Level":
         """
         A level from a dose matrix [voxel, beamlet], with the settings that RtModel uses.
@@ -119,7 +130,7 @@ class Level:
             adaptive_var=torch.full((influence.shape[1],), var_max, device=device, dtype=dtype),
             bin_min=BIN_MIN, bin_width=bin_width, var_min=var_min, var_max=var_max,
             slope_variance=slope_variance, input_scale=input_scale, max_weight=max_weight,
-            cpp_gradient_ms=math.nan,
+            cpp_gradient_ms=math.nan, entropy_weight=entropy_weight,
         )
 
     @property
@@ -161,7 +172,10 @@ class Goal:
 
 
 class Objective:
-    """The KL objective of one level, as a function of the optimizer's parameters."""
+    """
+    The objective of one level, as a function of the optimizer's parameters: the KL
+    divergence, less the entropy if that has a weight.
+    """
 
     def __init__(self, level: Level):
         self.level = level
@@ -228,7 +242,22 @@ class Objective:
         )
         return blurred / self.region_sums.clamp(min=1e-12)[:, None]
 
+    def entropy(self, x: torch.Tensor) -> torch.Tensor:
+        """The sum of the beamlets' binary entropies, at most ln 2 each."""
+        x = self.level.input_scale * x
+        # -ln q and -ln(1 - q), which stay finite where q rounds to 0 or 1
+        surprise, other = torch.nn.functional.softplus(-x), torch.nn.functional.softplus(x)
+        q = torch.sigmoid(x)
+        return (q * surprise + (1 - q) * other).sum()
+
     def __call__(self, x: torch.Tensor) -> torch.Tensor:
+        value = self.kl(x)
+        if self.level.entropy_weight:
+            value = value - self.level.entropy_weight * self.entropy(x)
+        return value
+
+    def kl(self, x: torch.Tensor) -> torch.Tensor:
+        """The weighted sum of the goals' KL divergences."""
         calc = self.histograms(x)
         target = self.target[:, : calc.shape[1]]
         kl = (calc * torch.log(calc / (target + EPS) + EPS)).sum(1)
