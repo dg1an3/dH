@@ -29,6 +29,7 @@ import math
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 import torch
@@ -294,11 +295,14 @@ class Result:
 
 
 def optimize(
-    levels: list[Level], steps: int = 200, rate: float = 0.3, start: float = START_WEIGHT
+    levels: list[Level], steps: int = 200, rate: float = 0.3, start: float = START_WEIGHT,
+    finer: Callable[[torch.Tensor, int], torch.Tensor] | None = None,
 ) -> Result:
     """
     Optimizes coarse to fine. levels[0] is the finest. start is each beamlet's weight
-    at first, by default as in PlanOptimizer.
+    at first, by default as in PlanOptimizer. finer(weights, number) turns the weights of
+    the level before levels[number] into its own. By default each beam has a single row of
+    beamlets, as in RtModel.
 
     Uses Adam because it needs one gradient per step and no line search. The
     histogram's slope jumps as voxels move between bins, which stopped L-BFGS's
@@ -314,7 +318,10 @@ def optimize(
     for number in reversed(range(len(levels))):
         level = levels[number]
         if number < len(levels) - 1:
-            weights = to_finer_level(weights, level.beams, level.beamlets)
+            if finer is None:
+                weights = to_finer_level(weights, level.beams, level.beamlets)
+            else:
+                weights = finer(weights, number)
         # structures can fall between the voxels of the coarsest level
         if len(level.influence) == 0:
             continue

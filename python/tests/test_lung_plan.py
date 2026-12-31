@@ -11,7 +11,11 @@ import pytest
 import torch
 
 from pybrimstone import lung_plan
-from pybrimstone.lung_plan import LABELS, Case, expand, make_plan, objective_regions, statistics
+from pybrimstone.lung_plan import (
+    LABELS, Case, coarsen, dose_matrix, expand, finer_weights, make_plan, objective_regions,
+    statistics,
+)
+from pybrimstone.torch_dose import Beam
 
 SPACING = 8.0
 QUICK = dict(margin=8.0, beams=5, beamlet=12.0, azimuths=4, reach=60.0)
@@ -39,7 +43,7 @@ def path(tmp_path):
 
 @pytest.fixture
 def plan(path):
-    return make_plan(Case.load(path), steps=100, **QUICK)
+    return make_plan(Case.load(path), steps=100, levels=1, **QUICK)
 
 
 def test_load(path):
@@ -72,7 +76,7 @@ def test_regions(plan):
     assert int(ptv.sum()) == int(plan.case.masks["PTV"].sum())
     for name, region in zip(names, regions):
         assert region.any()
-        assert name == "PTV" or not (region & ptv).any()
+        assert name == "PTV" or not (region * ptv).any()
     assert "Heart" not in names  # the case has none
 
 
@@ -87,6 +91,47 @@ def test_plan(plan):
     assert after["PTV"]["conformity"] > before["PTV"]["conformity"]
     assert after["Lungs - GTV"]["mean"] < before["Lungs - GTV"]["mean"]
     assert after["Body - PTV"]["max"] < 75
+
+
+def test_coarser_regions(plan):
+    masks, names = plan.case.masks, plan.level.names
+    fine, coarse = (objective_regions(masks, names, level) for level in (0, 1))
+    assert coarse.shape[1] < fine.shape[1] / 4
+    # the same volume of each, in voxels that are 8 times larger
+    assert (8 * coarse.sum(1)).tolist() == pytest.approx(fine.sum(1).tolist())
+    with pytest.raises(ValueError, match="no level 2"):
+        coarsen(masks["Body"], 2)
+
+
+def test_coarser_dose_agrees(plan):
+    # the same open fields, on both grids
+    case = plan.case
+    doses = []
+    for level in (0, 1):
+        beams, influence = dose_matrix(case, level=level, **QUICK)
+        assert {beam.size for beam in beams} == {(12.0 * 2**level,) * 2}
+        ptv = objective_regions(case.masks, ["PTV"], level)[0]
+        doses.append(float(influence.sum(1) @ ptv / ptv.sum()))
+    assert doses[1] == pytest.approx(doses[0], rel=0.05)
+
+
+def test_finer_weights():
+    def beam(size, reach):
+        at = np.arange(-reach, reach + 1) * size
+        return Beam(0, (0, 0, 0), np.stack(np.meshgrid(at, at), -1).reshape(-1, 2), (size, size))
+    coarse, fine = beam(10.0, 2), beam(5.0, 5)
+    # a slope is kept, except beyond the outer beamlets' centres
+    u, v = torch.from_numpy(coarse.beamlets).T
+    out = finer_weights(torch.cat([3 + 0.1 * u + 0.05 * v, 0 * u + 2]), [coarse] * 2, [fine] * 2)
+    u, v = torch.from_numpy(fine.beamlets).T.clamp(-20, 20)
+    assert torch.allclose(out[: len(u)], 3 + 0.1 * u + 0.05 * v)
+    assert torch.allclose(out[len(u) :], torch.full_like(u, 2))
+
+
+def test_levels(path):
+    plan = make_plan(Case.load(path), steps=60, levels=2, **QUICK)
+    result = statistics(plan.dose(), plan.case.masks)
+    assert result["PTV"]["D95"] > 54 and result["PTV"]["D2"] < 70
 
 
 def test_statistics():
@@ -117,7 +162,7 @@ def test_command_line(path, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(lung_plan, "make_plan", lambda case, **o: make(case, **{**o, **QUICK}))
     out = tmp_path / "out"
     monkeypatch.setattr(sys, "argv", ["lung_plan", str(path), str(out), "--device", "cpu",
-                                      "--steps", "5"])
+                                      "--steps", "5", "--levels", "1"])
     lung_plan.main()
     assert "PTV" in capsys.readouterr().out
     assert set(json.loads((out / "plan.json").read_text())) == {"optimized", "equal weights"}

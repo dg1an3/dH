@@ -268,9 +268,9 @@ python -m pytest tests/test_torch_dose.py
 ```
 
 `python/pybrimstone/lung_plan.py` makes a 3D plan with it for a LUNG1 case (3 mm grid,
-tumour and margin, 7 beams), with the same objective as RtModel at a single resolution.
-It takes 1 to 1.5 minutes and up to 18 GB on a GPU, and writes the dose, its statistics
-and a figure:
+tumour and margin, 7 beams), with the same objective as RtModel, from coarse to fine (12, 6
+and 3 mm voxels; `--levels 1` for only the last). It takes 1 to 1.5 minutes and up to
+18 GB on a GPU, and writes the dose, its statistics and a figure:
 ```bash
 python -m pybrimstone.lung_plan LUNG1-003.npz out/
 python -m pytest tests/test_lung_plan.py
@@ -279,7 +279,8 @@ python -m pytest tests/test_lung_plan.py
 Unlike RtModel, these plans do not change the histogram's blur with the beamlet weights
 (`slope_variance`): with it, the PTV's dose was less uniform. `--entropy WEIGHT` adds the
 separable entropy term (F = KL - WEIGHT * H). It is off by default, as it did not improve
-the plans: see `notes/entropy_weight_sweep.md`.
+the plans: see `notes/entropy_weight_sweep.md`. `notes/coarse_to_fine_3d.md` compares the
+levels with a single resolution.
 
 ## Legal
 
