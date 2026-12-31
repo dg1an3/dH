@@ -277,7 +277,9 @@ python -m pytest tests/test_lung_plan.py
 ```
 `Level.build` in `torch_opt.py` makes the objective from any dose matrix and goals.
 Unlike RtModel, these plans do not change the histogram's blur with the beamlet weights
-(`slope_variance`): with it, the PTV's dose was less uniform.
+(`slope_variance`): with it, the PTV's dose was less uniform. `--entropy WEIGHT` adds the
+separable entropy term (F = KL - WEIGHT * H). It is off by default, as it did not improve
+the plans: see `notes/entropy_weight_sweep.md`.
 
 ## Legal
 

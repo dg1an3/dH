@@ -1,10 +1,65 @@
 # Entropy regularizer weight (W) sweep
 
-Date: 2026-07-20, rerun 2026-12-28
+Date: 2026-07-20, rerun 2026-12-28, 3D plans 2026-12-31
 
 Sweep of `BRIMSTONE_ENTROPY_WEIGHT` (referred to as *W*) over the separable
 entropy regularizer, plus a beam-count comparison. Written up because the
 previous determination of W left no record, and re-deriving it cost a session.
+
+## 3D lung plans in PyTorch (2026-12-31)
+
+Separable entropy in `lung_plan.py`: 7 beams, 6 MV, 3 mm, 200 Adam steps at a single
+resolution. LUNG1-003 has 1,663 beamlets (`H_max` 1,153) and LUNG1-005 has 2,535. Doses
+are in Gy, for the PTV unless they say otherwise. "KL" is what was optimized. With slope
+variance its blur differs from plan to plan, so "KL, fixed blur" is there to compare.
+
+LUNG1-003, starting with all beamlets at a quarter of the maximum:
+
+| W | slope variance | KL | KL, fixed blur | H/H_max | D95 | D2 | conformity | lung mean | hottest outside |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | off | 0.0046 | 0.0046 | 66% | 60.4 | 63.8 | 0.82 | 7.1 | 62 |
+| 0 | on | 0.0030 | 0.0053 | 57% | 58.9 | 66.1 | 0.81 | 6.8 | 64 |
+| 1e-06 | off | 0.0046 | 0.0046 | 66% | 60.4 | 63.8 | 0.82 | 7.1 | 62 |
+| 1e-06 | on | 0.0030 | 0.0053 | 58% | 59.0 | 66.1 | 0.81 | 6.9 | 65 |
+| 3e-06 | off | 0.0047 | 0.0047 | 67% | 60.4 | 63.7 | 0.82 | 7.2 | 62 |
+| 3e-06 | on | 0.0030 | 0.0054 | 60% | 59.0 | 66.1 | 0.81 | 6.9 | 65 |
+| 1e-05 | off | 0.0049 | 0.0049 | 69% | 60.4 | 63.6 | 0.81 | 7.3 | 62 |
+| 1e-05 | on | 0.0033 | 0.0057 | 65% | 58.9 | 66.0 | 0.79 | 7.3 | 64 |
+| 3e-05 | off | 0.0060 | 0.0060 | 74% | 60.4 | 63.4 | 0.78 | 7.8 | 62 |
+| 3e-05 | on | 0.0046 | 0.0068 | 72% | 58.7 | 65.9 | 0.75 | 8.0 | 64 |
+| 0.0001 | off | 0.0099 | 0.0099 | 80% | 60.6 | 63.0 | 0.67 | 8.7 | 62 |
+| 0.0001 | on | 0.0095 | 0.0116 | 80% | 58.5 | 66.7 | 0.65 | 8.9 | 67 |
+
+LUNG1-005, the same:
+
+| W | slope variance | KL | KL, fixed blur | H/H_max | D95 | D2 | conformity | lung mean | hottest outside |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | off | 0.0040 | 0.0040 | 61% | 59.8 | 63.9 | 0.84 | 10.3 | 63 |
+| 0 | on | 0.0029 | 0.0058 | 60% | 58.2 | 66.6 | 0.82 | 10.3 | 71 |
+| 1e-05 | off | 0.0048 | 0.0048 | 66% | 59.9 | 63.7 | 0.83 | 10.9 | 63 |
+| 1e-05 | on | 0.0036 | 0.0064 | 65% | 58.1 | 66.9 | 0.80 | 10.8 | 69 |
+
+- **Entropy does not improve these plans.** KL only rises with W, and the PTV's
+  coverage hardly changes. What changes is that more dose goes elsewhere:
+  conformity falls and the lung dose rises. Below 1e-5 there is next to no effect.
+- **The dip in KL at a small W, seen at 7 beams above, is not here.** These runs use Adam
+  and one patient geometry each, and those used CG, so the cause is not known.
+- **Slope variance lowers the KL that is optimized, but gives worse plans**, at every W
+  and in both cases: D95 is lower, D2 higher. With a fixed blur its KL is higher too, so
+  part of the gain is in the blur and not in the dose.
+- **The start matters much more than W.** From RtModel's start, near zero (1e-3), the
+  optimizer ends in a poor minimum, with or without entropy. LUNG1-003:
+
+| W | slope variance | KL | KL, fixed blur | H/H_max | D95 | D2 | conformity | lung mean | hottest outside |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | off | 0.0162 | 0.0162 | 60% | 33.8 | 66.6 | 0.71 | 7.1 | 70 |
+| 0 | on | 0.0315 | 0.0339 | 52% | 10.4 | 69.1 | 0.59 | 7.0 | 86 |
+| 5e-06 | off | 0.0170 | 0.0170 | 62% | 31.7 | 66.9 | 0.70 | 7.2 | 72 |
+| 5e-06 | on | 0.0289 | 0.0313 | 55% | 11.4 | 68.4 | 0.60 | 7.1 | 81 |
+
+  RtModel goes through coarser levels first, which this does not test.
+
+Each setting ran once.
 
 ## Rerun with the corrected gradient (2026-12-28)
 

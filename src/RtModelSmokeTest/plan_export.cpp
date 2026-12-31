@@ -248,6 +248,8 @@ void exportLevel(dH::PlanOptimizer& optimizer, int level, const fs::path& dir)
         << "  \"slope_variance\": " << (presc.GetTransformSlopeVariance() ? "true" : "false") << ",\n"
         << "  \"input_scale\": " << presc.m_inputScale << ",\n"
         << "  \"max_weight\": " << dH::GetSigmoidScale() << ",\n"
+        << "  \"entropy_weight\": " << presc.GetEntropyWeight() << ",\n"
+        << "  \"entropy_separable\": " << (presc.GetEntropySeparable() ? "true" : "false") << ",\n"
         << "  \"cpp_gradient_ms\": " << 1e3 * seconds << "\n}\n";
     if (!json)
         throw std::runtime_error("cannot write level.json");
