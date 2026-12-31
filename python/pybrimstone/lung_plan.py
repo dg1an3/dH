@@ -196,6 +196,13 @@ class Breathing:
         up = breath_in.mean() - breath_in
         return torch.stack([torch.zeros_like(up), self.forward * up, up], 1)
 
+    def scenarios(self, masks: dict[str, torch.Tensor], spacing: float, sigma: float,
+                  level: int = 0, **options) -> "SetupAndBreathing":
+        moves = coarsen(mobility(masks, spacing), level)[coarsen(masks["Body"], level) > 0]
+        motion = self.depth * self.path().to(moves.device)[:, :, None] * moves
+        return SetupAndBreathing(coarsen(masks["Body"], level) > 0, spacing * 2**level, sigma,
+                                 motion, self.variation, **options)
+
 
 def mobility(masks: dict[str, torch.Tensor], spacing: float) -> torch.Tensor:
     """
@@ -209,21 +216,21 @@ def mobility(masks: dict[str, torch.Tensor], spacing: float) -> torch.Tensor:
 
 class SetupAndBreathing(SetupShifts):
     """
-    As SetupShifts, and the dose is the average over each patient's breathing. moves is
-    mobility's, in the body's voxels.
+    As SetupShifts, and the dose is the average over a breath. motion is where each of the
+    body's voxels is in equal parts of it, in mm [phase, xyz, voxel]. All of it is deeper or
+    less deep in each scenario, by a standard deviation of variation.
     """
 
-    def __init__(self, body: torch.Tensor, spacing: float, sigma: float, breathing: Breathing,
-                 moves: torch.Tensor, count: int = 8, seed: int = 0):
+    def __init__(self, body: torch.Tensor, spacing: float, sigma: float, motion: torch.Tensor,
+                 variation: float, count: int = 8, seed: int = 0):
         super().__init__(body, spacing, sigma, count, seed)
-        self.breathing, self.moves = breathing, moves[:, None]
+        self.motion, self.variation = motion.mT, variation
 
     def __call__(self, doses: torch.Tensor) -> torch.Tensor:
-        breathing, path = self.breathing, self.breathing.path().to(self.body.device)
-        depths = breathing.depth * (1 + breathing.variation * self._pairs(1)).clamp(min=0)
+        depths = (1 + self.variation * self._pairs(1)).clamp(min=0)
         return torch.stack([
-            sum(shifted(doses, self.body, self.spacing, shift + depth * self.moves * at)
-                for at in path) / len(path)
+            sum(shifted(doses, self.body, self.spacing, shift + depth * at)
+                for at in self.motion) / len(self.motion)
             for shift, depth in zip(self.draw(), depths)
         ])
 
@@ -232,12 +239,13 @@ def scenarios_for(
     masks: dict[str, torch.Tensor], spacing: float, sigma: float, breathing: Breathing | None,
     level: int = 0, **options,
 ) -> SetupShifts:
-    """The setup shifts, with or without breathing. options are those of SetupShifts."""
-    body = coarsen(masks["Body"], level) > 0
+    """
+    The setup shifts, with or without breathing: Breathing, or lung_4d's
+    MeasuredBreathing. options are those of SetupShifts.
+    """
     if breathing is None:
-        return SetupShifts(body, spacing * 2**level, sigma, **options)
-    moves = coarsen(mobility(masks, spacing), level)[body]
-    return SetupAndBreathing(body, spacing * 2**level, sigma, breathing, moves, **options)
+        return SetupShifts(coarsen(masks["Body"], level) > 0, spacing * 2**level, sigma, **options)
+    return breathing.scenarios(masks, spacing, sigma, level, **options)
 
 
 @dataclass
