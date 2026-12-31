@@ -61,6 +61,55 @@ LUNG1-005, the same:
 
 Each setting ran once.
 
+### Three levels and the goals of `lung_goals.md`
+
+The same with today's defaults: 12, 6 and 3 mm, 200 steps at each, the cord's goal to 30 Gy
+and beamlets up to 3 times stronger than equal. Slope variance is not on at the coarsest
+level.
+
+| Case | slope variance | W | KL, fixed blur | H/H_max | D95 | D2 | conformity | lung mean | heart mean | cord max | hottest outside |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 003 | off | 0 | 0.0039 | 60% | 60.5 | 63.4 | 0.83 | 6.7 | 0.3 | 30 | 63 |
+| 003 | off | 1e-05 | 0.0045 | 75% | 60.4 | 63.5 | 0.81 | 7.2 | 0.3 | 31 | 62 |
+| 003 | off | 3e-05 | 0.0060 | 83% | 60.3 | 63.3 | 0.78 | 7.8 | 0.3 | 32 | 62 |
+| 003 | off | 0.0001 | 0.0098 | 90% | 60.5 | 63.0 | 0.68 | 8.5 | 0.3 | 35 | 62 |
+| 003 | on | 0 | 0.0046 | 60% | 59.7 | 64.7 | 0.83 | 6.8 | 0.3 | 32 | 66 |
+| 003 | on | 1e-05 | 0.0052 | 74% | 59.3 | 64.8 | 0.80 | 7.2 | 0.3 | 31 | 63 |
+| 003 | on | 3e-05 | 0.0067 | 82% | 59.1 | 65.1 | 0.76 | 7.7 | 0.3 | 32 | 65 |
+| 003 | on | 0.0001 | 0.0110 | 90% | 58.9 | 65.7 | 0.66 | 8.6 | 0.3 | 36 | 66 |
+| 006 | off | 0 | 0.0035 | 53% | 59.7 | 63.7 | 0.85 | 8.8 | 4.8 | 35 | 65 |
+| 006 | off | 1e-05 | 0.0046 | 71% | 59.8 | 63.5 | 0.84 | 9.5 | 6.1 | 32 | 62 |
+| 006 | off | 3e-05 | 0.0076 | 84% | 59.8 | 63.4 | 0.80 | 10.2 | 9.2 | 30 | 62 |
+| 006 | off | 0.0001 | 0.0127 | 91% | 60.0 | 63.3 | 0.71 | 11.1 | 12.0 | 28 | 62 |
+| 006 | on | 0 | 0.0041 | 53% | 59.0 | 64.8 | 0.82 | 8.7 | 4.9 | 36 | 65 |
+| 006 | on | 1e-05 | 0.0052 | 70% | 59.0 | 64.7 | 0.83 | 9.4 | 5.9 | 33 | 63 |
+| 006 | on | 3e-05 | 0.0082 | 83% | 58.7 | 65.1 | 0.78 | 10.2 | 8.8 | 30 | 65 |
+| 006 | on | 0.0001 | 0.0139 | 91% | 58.5 | 65.9 | 0.70 | 11.1 | 12.1 | 29 | 67 |
+
+- **The conclusions above hold.** Entropy raises the KL, and the dose to the lungs and
+  heart. It draws every beamlet towards half of the maximum weight, so the beams even out:
+  LUNG1-006 loses the oblique beam that mostly misses the heart, whose mean dose goes from
+  4.8 to 12 Gy. It does lower that case's cord maximum and hot spot.
+- **Slope variance gives a lower D95 and higher D2 at every W**, by 0.7 to 1.6 Gy and
+  1.1 to 2.7 Gy. The organs get about the same. At a large W the entropy decides the
+  beams, and the plans with and without slope variance look alike outside the PTV.
+
+### Is this a variational free energy?
+
+It has the form of one, but it is a regularizer. In F = E_q[energy] - H[q], q is a
+distribution of something uncertain, and here:
+
+- each beamlet has one weight. The separable entropy takes its part of the maximum as if it
+  were the probability that the beamlet is on, which nothing else in the plan means.
+- the KL is of one dose, and not an average over q.
+- the KL is a weighted sum over regions and not a log-likelihood, so W is a free parameter.
+
+Slope variance is closer: it is a fixed Gaussian spread of each sigmoid's input, that
+reaches the histograms as blur. But its entropy would be the sum of log p(1 - p), and the
+KL of an averaged histogram is at most the average KL, as KL is convex. That may be why the
+optimizer can lower it through the blur. The weights are also chosen and not uncertain:
+what is uncertain is the setup and the anatomy.
+
 ## Rerun with the corrected gradient (2026-12-28)
 
 **This section replaces the W results below.** The July sweeps ran with a KL

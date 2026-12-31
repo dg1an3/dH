@@ -7,7 +7,8 @@ first at 12 and 6 mm with beamlets of 20 and 10 mm. Each level has RtModel's his
 blur for it, and starts from the weights of the one before. Is that better?
 
 Four LUNG1 cases, 7 beams, 6 MV, no entropy. Doses are in Gy, and D95 and D2 are the
-PTV's. Each setting ran once.
+PTV's. Each setting ran once. The goals and the limit on the weights have changed since:
+see `lung_goals.md`.
 
 ## Conclusions
 
