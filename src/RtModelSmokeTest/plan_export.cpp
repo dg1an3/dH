@@ -18,6 +18,12 @@
 //                     and gradient there: a low dose, and an uneven high one
 //   level.json        the scalar parameters
 //
+// In <output folder>/beamlets, for python/pybrimstone/torch_dose.py, the slice
+// through the isocentre of the first beam's dose grid (x is along the beam):
+//   density.npy       [y, x]
+//   dose.npy          of each finest-level beamlet [beamlet, y, x]
+//   beamlets.json     the grid's spacing, and the isocentre in voxels
+//
 // --optimize also runs the C++ optimizer, and writes its result to
 //   cpp_weights.npy (finest-level beamlet weights) and cpp_result.json
 
@@ -251,6 +257,43 @@ void exportLevel(dH::PlanOptimizer& optimizer, int level, const fs::path& dir)
         level, beamlets, voxels.size(), gridSize, refF[0], refF[1], 1e3 * seconds);
 }
 
+void exportBeamlets(dH::Plan* plan, const fs::path& dir)
+{
+    fs::create_directories(dir);
+    CBeam* beam = plan->GetBeamAt(0);
+    const int count = beam->GetBeamletCount();
+    VolumeReal* grid = beam->GetBeamlet(0);
+    const VolumeReal::SizeType size = grid->GetBufferedRegion().GetSize();
+
+    VolumeReal::PointType isocentre;
+    for (int d = 0; d < 3; ++d)
+        isocentre[d] = beam->GetIsocenter()[d];
+    const auto centre =
+        grid->TransformPhysicalPointToContinuousIndex<double, VolumeReal::PointValueType>(isocentre);
+    const size_t area = size[0] * size[1];
+    const size_t start = area * (size_t) std::lround(centre[2]);
+    if (start >= area * size[2])
+        throw std::runtime_error("the isocentre is outside the dose grid");
+
+    const VolumeReal::ConstPointer density = onGrid(plan->GetMassDensity(), grid);
+    const float* first = density->GetBufferPointer() + start;
+    saveNpy(dir / "density.npy", std::vector<float>(first, first + area), {size[1], size[0]});
+
+    std::vector<float> dose;
+    for (int shift = -(count / 2); shift <= count / 2; ++shift)
+    {
+        first = beam->GetBeamlet(shift)->GetBufferPointer() + start;
+        dose.insert(dose.end(), first, first + area);
+    }
+    saveNpy(dir / "dose.npy", dose, {(size_t) count, size[1], size[0]});
+
+    std::ofstream json(dir / "beamlets.json");
+    json << std::setprecision(17) << "{\"spacing\": " << grid->GetSpacing()[0]
+        << ", \"isocentre\": [" << centre[0] << ", " << centre[1] << "]}\n";
+    if (!json)
+        throw std::runtime_error("cannot write beamlets.json");
+}
+
 BOOL countIteration(DynamicCovarianceOptimizer*, void* count)
 {
     ++*static_cast<int*>(count);
@@ -315,6 +358,7 @@ int main(int argc, char** argv)
         const fs::path dir(argv[2]);
         for (int level = 0; level < dH::PlanPyramid::MAX_SCALES; ++level)
             exportLevel(*optimizer, level, dir / ("level" + std::to_string(level)));
+        exportBeamlets(optimizer->GetPlan(), dir / "beamlets");
         if (argc == 4)
             runOptimizer(*optimizer, dir);
     }

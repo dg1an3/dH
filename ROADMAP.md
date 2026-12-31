@@ -196,12 +196,19 @@ CMake build produces an identical exe.
 
 ### What is already 3D
 
-- Dose matrices (`Plan::m_pDose`, `VolumeReal` = `itk::Image<float,3>`),
-  the spherical energy kernel convolution (`SphereConvolve`), the CT density
-  volume, and structure regions (multi-slice contours resampled to volumes).
+- The CT density volume, and structure regions (multi-slice contours resampled
+  to volumes).
+- Dose matrices (`Plan::m_pDose`, `VolumeReal` = `itk::Image<float,3>`) as
+  arrays, but not the dose in them: see below.
 - Histograms bin over 3D regions, so the KL objective is already volumetric.
 
-### What is 2D: the beam model
+### What is 2D: the beam model and the dose
+
+- `CEnergyDepKernel::CalcSphereConvolve` calculates the isocentre slice and
+  copies it to the others. `NUM_THETA = 2` keeps scatter in that slice, and it
+  ignores density. (`SphereConvolve.cpp` does loop over slices, but
+  `BeamDoseCalc` does not call it.) `python/pybrimstone/torch_dose.py`
+  calculates the dose in 3D instead, for the PyTorch optimizer.
 
 - `CBeam::IntensityMap` is `itk::Image<VOXEL_REAL, 1>`. Beamlets are the
   pencil beam shifted along one in-plane axis: 19 shifts per side at 4 mm
