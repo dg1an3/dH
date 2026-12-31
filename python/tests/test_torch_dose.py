@@ -15,7 +15,7 @@ import pytest
 import torch
 
 from pybrimstone import torch_dose
-from pybrimstone.torch_dose import Beam, Kernel, Volume, beam_dose, influence_matrix
+from pybrimstone.torch_dose import RTMODEL_MU, Beam, Kernel, Volume, beam_dose, influence_matrix
 
 DATA = Path(__file__).parent / "data" / "phantom_beamlets"
 
@@ -54,6 +54,18 @@ def test_terma_follows_attenuation_and_distance():
     depth = (np.cumsum(column) - column / 2) * 0.5
     expected = kernel.mu * np.exp(-kernel.mu * depth) * (1000 / (1000 + w)) ** 2
     assert terma.numpy() == pytest.approx(expected, rel=1e-4)
+
+
+def test_6mv_depth_dose():
+    # a 10 x 10 cm field on water, 100 cm from the source at 10 cm depth. Real beams have
+    # their maximum near 1.5 cm, and about 67% of it at 10 cm
+    water = box(torch.ones(41, 41, 41))
+    result = beam_dose(water, field(100.0), Kernel.load(6), rays_at_once=32)
+    c = result.dose.shape[2] // 2
+    dose = result.dose[0, :, c, c].numpy()
+    depth = np.arange(41) * 0.5 + 0.25
+    assert 1 < depth[dose.argmax()] < 2
+    assert np.interp(10, depth, dose) / dose.max() == pytest.approx(0.67, abs=0.03)
 
 
 def test_all_energy_is_deposited():
@@ -225,7 +237,7 @@ def test_matches_rtmodel(monkeypatch):
         return integral((high - centres) / spacing) - integral((low - centres) / spacing)
 
     monkeypatch.setattr(torch_dose, "_covered", shared)
-    kernel = Kernel.load(6)
+    kernel = Kernel.load(6, mu=RTMODEL_MU[6])
     radii = np.arange(0, 12, 0.025)
     nearest = np.floor(radii * 10 + 0.5) / 10
     kernel = Kernel(

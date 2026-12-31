@@ -260,7 +260,8 @@ RtModel only calculates dose in the isocentre slice, with scatter only in that s
 (`NUM_THETA` is 2), and copies it to the others. `python/pybrimstone/torch_dose.py`
 calculates 3D beamlet doses with the same kernels: a 2D grid of beamlets per beam, and
 scatter in all directions that depends on the density. `influence_matrix` returns
-[voxel, beamlet], as `torch_opt.Level` has. No plans use it yet.
+[voxel, beamlet], as `torch_opt.Level` has. No plans use it yet. Its 6 MV attenuation is
+0.049 cm2/g, to match real beams, and not RtModel's 0.0277: doses differ at depth.
 ```bash
 cd python
 python -m pytest tests/test_torch_dose.py

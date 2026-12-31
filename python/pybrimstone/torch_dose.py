@@ -29,10 +29,11 @@ grid is best left at its default. In water, 5 mm beamlets on a 3 mm grid are wit
 of a random simulation (root mean square, of the maximum), and 5% in the worst voxel.
 One that is exactly a voxel wide is 19% too high at its centre.
 
-The attenuation coefficients are RtModel's, which are those of photons that all have
-the nominal energy. A real 6 MV beam is softer. For a 10 x 10 cm field on water, 6 MV
-gives 80% of the maximum dose at 10 cm depth with 0.0277 cm2/g, and 68% with 0.049:
-real beams have about 67%. Kernel.load(6, mu=0.049) uses that.
+The attenuation coefficient for 6 MV is not RtModel's, which is that of photons that all
+have 6 MeV: a real beam is softer. For a 10 x 10 cm field on water, RtModel's 0.0277 cm2/g
+gives 80% of the maximum dose at 10 cm depth, and 0.049 gives 68%: real beams have about
+67%. Use Kernel.load(6, mu=RTMODEL_MU[6]) to compare with RtModel. For 2 and 15 MV they are
+RtModel's, and 15 MV has the same problem: 91% at 10 cm, where real beams have about 77%.
 
 Arrays are indexed [z, y, x], and positions are (x, y, z) in mm, in the patient
 coordinates of DICOM: x to the patient's left, y to the back, z to the head.
@@ -48,7 +49,8 @@ import numpy as np
 import torch
 
 KERNELS = Path(__file__).resolve().parents[2] / "src" / "Brimstone"
-MU = {2: 4.942e-2, 6: 2.770e-2, 15: 1.941e-2}  # cm2/g, as in EnergyDepKernel.cpp
+RTMODEL_MU = {2: 4.942e-2, 6: 2.770e-2, 15: 1.941e-2}  # cm2/g, as in EnergyDepKernel.cpp
+MU = {**RTMODEL_MU, 6: 4.9e-2}  # chosen to match the depth dose of real 6 MV beams
 MIN_DENSITY = 0.01  # g/cm3: energy passes through anything lighter
 
 
