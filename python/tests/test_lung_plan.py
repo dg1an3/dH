@@ -13,8 +13,8 @@ import torch
 
 from pybrimstone import lung_plan
 from pybrimstone.lung_plan import (
-    LABELS, Case, SetupShifts, coarsen, dose_matrix, expand, finer_weights, make_plan,
-    objective_regions, setup_statistics, shifted, statistics,
+    LABELS, Breathing, Case, SetupShifts, coarsen, dose_matrix, expand, finer_weights, make_plan,
+    mobility, objective_regions, scenarios_for, setup_statistics, shifted, statistics,
 )
 from pybrimstone.torch_dose import Beam, Kernel, influence_matrix
 from pybrimstone.torch_opt import Objective
@@ -203,6 +203,45 @@ def test_plan_with_shifts(path):
     assert results[1] > results[0] + 3
 
 
+def test_breathing_path():
+    path = Breathing(10, forward=0.3, phases=200).path()
+    assert path.mean(0).abs().max() < 1e-6  # around the average
+    x, y, z = path.T
+    assert (x == 0).all() and torch.allclose(y, 0.3 * z)
+    assert float(z.max() - z.min()) == pytest.approx(1, abs=0.01)
+    # the breath in is towards the feet and front, and short
+    assert float(z.min()) == pytest.approx(-0.625, abs=0.01)
+    assert (z > 0).float().mean() > 0.55
+
+
+def test_mobility(path):
+    masks = Case.load(path).masks
+    moves = mobility(masks, SPACING)
+    assert (moves[masks["Lungs"] | masks["GTV"]] == 1).all()
+    assert (moves[~expand(masks["Lungs"] | masks["GTV"], 12, SPACING)] == 0).all()
+    assert float(moves[masks["SpinalCord"]].mean()) < 0.5
+
+
+def test_dose_while_breathing(path):
+    masks = Case.load(path).masks
+    body = masks["Body"]
+    z = 100 + SPACING * body.nonzero()[:, 0].float()
+    options = dict(count=4, seed=1)
+    still, moving = (scenarios_for(masks, SPACING, 0.0, breathing, **options)(z[None])[:, 0]
+                     for breathing in (None, Breathing(10)))
+    inner = masks["GTV"][body]
+    assert torch.allclose(still[0][inner], z[inner])
+    # it is the average over a breath, which a slope does not change, and a peak does
+    assert torch.allclose(moving[:, inner], z[inner].expand(4, -1), rtol=1e-4)
+    middle = z[inner].mean()
+    peak = 50 - (z - middle) ** 2 / 50
+    moving = scenarios_for(masks, SPACING, 0.0, Breathing(10, variation=0.0), **options)(peak[None])
+    path_z = 10 * Breathing(10).path()[:, 2]
+    lower = moving[0, 0][inner].mean() - peak[inner].mean()
+    # interpolation between voxels lowers it too, by less than for half a voxel
+    assert -float((path_z**2).mean()) / 50 - SPACING**2 / 8 * 2 / 50 < float(lower) < -0.1
+
+
 def test_statistics():
     masks = {name: torch.zeros(10, 10, 10, dtype=torch.bool) for name in ("GTV", "PTV", "Lungs")}
     masks["Body"] = torch.ones(10, 10, 10, dtype=torch.bool)
@@ -231,7 +270,8 @@ def test_command_line(path, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(lung_plan, "make_plan", lambda case, **o: make(case, **{**o, **QUICK}))
     out = tmp_path / "out"
     monkeypatch.setattr(sys, "argv", ["lung_plan", str(path), str(out), "--device", "cpu",
-                                      "--steps", "5", "--levels", "1", "--setup-sigma", "4"])
+                                      "--steps", "5", "--levels", "1", "--setup-sigma", "4",
+                                      "--breathing", "10"])
     lung_plan.main()
     assert "PTV" in capsys.readouterr().out
     results = json.loads((out / "plan.json").read_text())
