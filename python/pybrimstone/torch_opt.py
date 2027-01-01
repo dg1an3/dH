@@ -174,6 +174,29 @@ class Goal:
         return blurred / blurred.sum()
 
 
+@dataclass
+class Limit:
+    """
+    A dose that a structure should not go beyond, in the units of the dose. What counts is
+    the part of its voxels that are the most beyond it: 2%, as for D98 and D2. The penalty is
+    weight for each unit beyond, squared.
+    """
+
+    name: str  # one of the level's goals
+    dose: float
+    weight: float
+    minimum: bool = False  # the least dose, and not the most
+    part: float = 0.02
+
+    def penalty(self, dose: torch.Tensor, region: torch.Tensor) -> torch.Tensor:
+        inside = dose[region > 0.5]
+        if len(inside) == 0:  # it can fall between coarse voxels
+            return dose.new_zeros(())
+        beyond = (self.dose - inside if self.minimum else inside - self.dose).clamp(min=0)
+        worst = beyond.topk(max(1, math.ceil(self.part * len(inside)))).values
+        return self.weight * worst.square().mean()
+
+
 class Objective:
     """
     The objective of one level, as a function of the optimizer's parameters: the KL
@@ -182,11 +205,19 @@ class Objective:
     scenarios turns the dose [part, voxel] into that of each of a number of scenarios
     [scenario, part, voxel], all as likely. The KL divergence is then their average, and
     not that of the average histogram. It can draw others each time.
+
+    worst is the part of the scenarios that counts, 1 for all: for each goal and limit, the
+    average is over the ones that are worst for it. limits are added to the KL divergence.
     """
 
-    def __init__(self, level: Level, scenarios: "Scenarios | None" = None):
+    def __init__(self, level: Level, scenarios: "Scenarios | None" = None, worst: float = 1.0,
+                 limits: "list[Limit] | None" = None):
+        if not 0 < worst <= 1:
+            raise ValueError("worst is a part of the scenarios: more than 0, and at most 1")
         self.level = level
-        self.scenarios = scenarios
+        self.scenarios, self.worst = scenarios, worst
+        self.limits = [(limit, level.regions[level.names.index(limit.name)])
+                       for limit in limits or []]
         # enough bins for the highest dose that the beamlets can deliver
         highest = float(level.influence.clamp(min=0).sum(1).max()) * level.max_weight
         self.bins = math.ceil((highest - level.bin_min) / level.bin_width) + 2
@@ -269,16 +300,25 @@ class Objective:
         return value
 
     def kl(self, x: torch.Tensor) -> torch.Tensor:
-        """The weighted sum of the goals' KL divergences."""
+        """The weighted sum of the goals' KL divergences, and the limits' penalties."""
         doses = self._doses(x)
         if self.scenarios is None:
-            return self._kl(self._histograms(doses))
-        return torch.stack([self._kl(self._histograms(d)) for d in self.scenarios(doses)]).mean()
+            return self._terms(doses).sum()
+        terms = torch.stack([self._terms(d) for d in self.scenarios(doses)])
+        if self.worst < 1:
+            terms = terms.topk(max(1, round(self.worst * len(terms))), dim=0).values
+        return terms.mean(0).sum()
+
+    def _terms(self, doses: torch.Tensor) -> torch.Tensor:
+        """Each goal's weighted KL divergence, and then each limit's penalty."""
+        kl = self._kl(self._histograms(doses))
+        return torch.cat([kl, *(limit.penalty(doses[0], region)[None]
+                                for limit, region in self.limits)])
 
     def _kl(self, calc: torch.Tensor) -> torch.Tensor:
         target = self.target[:, : calc.shape[1]]
         kl = (calc * torch.log(calc / (target + EPS) + EPS)).sum(1)
-        return (kl * self.level.term_weights).sum() * self.level.bin_width
+        return kl * self.level.term_weights * self.level.bin_width
 
     def value_and_gradient(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         x = x.detach().requires_grad_(True)
@@ -313,13 +353,15 @@ class Result:
 def optimize(
     levels: list[Level], steps: int = 200, rate: float = 0.3, start: float = START_WEIGHT,
     finer: Callable[[torch.Tensor, int], torch.Tensor] | None = None,
-    scenarios: list[Scenarios] | None = None,
+    scenarios: list[Scenarios] | None = None, worst: float = 1.0,
+    limits: list[Limit] | None = None,
 ) -> Result:
     """
     Optimizes coarse to fine. levels[0] is the finest. start is each beamlet's weight
     at first, by default as in PlanOptimizer. finer(weights, number) turns the weights of
     the level before levels[number] into its own. By default each beam has a single row of
-    beamlets, as in RtModel. scenarios has those of each level, see Objective.
+    beamlets, as in RtModel. scenarios has those of each level, and worst and limits are the
+    same for all: see Objective.
 
     Uses Adam because it needs one gradient per step and no line search. The
     histogram's slope jumps as voxels move between bins, which stopped L-BFGS's
@@ -342,7 +384,7 @@ def optimize(
         # structures can fall between the voxels of the coarsest level
         if len(level.influence) == 0:
             continue
-        objective = Objective(level, scenarios and scenarios[number])
+        objective = Objective(level, scenarios and scenarios[number], worst, limits)
         x = objective.parameters(weights)
         optimizer = torch.optim.Adam([x], lr=rate)
         schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps)
@@ -355,7 +397,7 @@ def optimize(
 
     synchronize(device)
     seconds = time.perf_counter() - began
-    final = Objective(levels[0], scenarios and scenarios[0])
+    final = Objective(levels[0], scenarios and scenarios[0], worst, limits)
     return Result(weights, float(final(final.parameters(weights))), evaluations, seconds)
 
 
