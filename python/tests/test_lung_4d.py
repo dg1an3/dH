@@ -138,3 +138,5 @@ def test_load(tmp_path):
     assert float(first.sum()) * 27 == pytest.approx(24 * 12 * 12, rel=0.3)
     centres = [float(m.nonzero()[:, 0].float().mean()) * SPACING for m in (first, second)]
     assert centres[1] - centres[0] == pytest.approx(6)
+    one = Scan.load(folder, shape=(12, 24, 24), phases=["50"])
+    assert one.phases == ["50"] and len(one.hu) == 1 and list(one.masks["Tumor"]) == ["50"]
