@@ -16,7 +16,7 @@ import pytest
 import torch
 
 from pybrimstone.torch_opt import (
-    LEVEL_SIGMA, Goal, Level, Limit, Objective, optimize, to_finer_level,
+    LEVEL_SIGMA, Goal, Level, Limit, Objective, Wasserstein, optimize, to_finer_level,
 )
 
 DATA = Path(__file__).parent / "data" / "phantom_plan"
@@ -195,3 +195,64 @@ def test_limit_changes_the_plan():
     before = highest(None)
     cap = 0.8 * before
     assert highest([Limit(organ, cap, 100.0)]) < cap + 0.25 * (before - cap)
+
+
+def one_structure(goal, voxels=1000):
+    eye = 5 * torch.eye(voxels, dtype=torch.float64)
+    return Wasserstein(Level.build(eye, torch.ones(1, voxels), [goal], 1))
+
+
+def distance(objective, dose):
+    return float(objective._goals(torch.stack([dose, dose]))[0])
+
+
+def test_wasserstein_of_an_organ():
+    objective = one_structure(Goal("organ", 2.0, [(0.0, 1.0), (0.1, 0.5), (0.5, 0.0)]))
+    part = (torch.arange(1000, dtype=torch.float64) + 0.5) / 1000
+    at_goal = torch.where(part < 0.5, 0.5 - 0.8 * part, 0.2 - 0.2 * part)
+    mixed = at_goal[torch.randperm(1000)]
+    assert distance(objective, mixed) == pytest.approx(0, abs=1e-12)
+    assert distance(objective, 0.3 * mixed) == 0  # less is as good
+    # the weight, times the square of how much is too high
+    assert distance(objective, mixed + 0.05) == pytest.approx(2 * 0.05**2)
+
+
+def test_wasserstein_grows_with_the_error():
+    objective = one_structure(Goal("target", 1.0, [(0.60, 1.0), (0.64, 0.0)], minimum=True))
+    dose = torch.full((1000,), 0.62, dtype=torch.float64)
+    assert distance(objective, dose) == 0
+    for wrong, error in ((0.5, 0.1), (0.4, 0.2), (0.2, 0.4), (0.84, 0.2)):
+        dose[:20] = wrong
+        assert distance(objective, dose) == pytest.approx(0.02 * error**2)
+
+
+def test_wasserstein_counts_parts_of_voxels():
+    goal = Goal("organ", 1.0, [(0.0, 1.0), (0.4, 0.0)])
+    whole, half = (Wasserstein(Level.build(5 * torch.eye(n, dtype=torch.float64), regions, [goal], 1))
+                   for n, regions in ((4, torch.ones(1, 4)), (8, torch.full((1, 8), 0.5))))
+    dose = torch.tensor([0.5, 0.3, 0.3, 0.1], dtype=torch.float64)
+    # a voxel that is two halves has the same order, and the goal is finer for it
+    fine = distance(half, dose.repeat_interleave(2))
+    assert fine == pytest.approx(distance(whole, dose), rel=0.25) and fine > 0
+
+
+def test_wasserstein_plan():
+    cpp = Level.load(DATA / "level1")
+    goals = [Goal("target", 1.0, [(0.60, 1), (0.70, 0)], minimum=True),
+             Goal("organ", 0.2, [(0.0, 1), (0.30, 0)])]
+    level = Level.build(cpp.influence, cpp.regions, goals, cpp.beams)
+    dose = level.influence @ optimize([level], kind=Wasserstein).weights
+    target, organ = (dose[region > 0.5] for region in level.regions)
+    assert 0.58 < float(target.quantile(0.1)) and float(target.quantile(0.9)) < 0.72
+    assert float(organ.mean()) < 0.2
+    with pytest.raises(ValueError, match="no goals"):
+        Wasserstein(cpp)
+
+
+def test_limit_everywhere():
+    level = Level.load(DATA / "level2")
+    x = torch.zeros(level.beamlets)
+    highest = float(Objective(level)._doses(x)[0].max())
+    plain, limited = (float(Objective(level, limits=limits).kl(x)) for limits in
+                      (None, [Limit(None, highest - 0.1, 1.0, part=1e-9)]))
+    assert limited - plain == pytest.approx(0.01, rel=1e-2)
