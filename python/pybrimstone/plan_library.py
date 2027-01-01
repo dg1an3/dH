@@ -87,7 +87,7 @@ def concerns(case: Case, results: dict) -> list[str]:
              if name not in case.masks]
     slices = case.masks["GTV"].any(2).any(1).nonzero()[:, 0]
     ends = min(int(slices[0]), len(case.masks["GTV"]) - 1 - int(slices[-1]))
-    if ends * case.density.spacing[2] < 30:
+    if ends * case.density.spacing[2] < 15:  # not to learn from: some of it may be missing
         found.append("the tumour is near the end of the CT")
     moved = results["moved"]
     if moved["covered"] < 90:
