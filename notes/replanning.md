@@ -4,7 +4,8 @@ Date: 2027-01-01
 
 A tumour drifts between scans, so a plan gets worse with time. With a new plan in about 20 s
 (`weight_prediction.py`), the question is when one is needed. This is a test of rules for it on the
-13 patients of 4D-Lung with 4 to 8 scans (`tumour_drift.md`), in 44 decisions. It is an experiment, not in the code.
+13 patients of 4D-Lung with 4 to 8 scans (`tumour_drift.md`), in 44 decisions. The rules are now in
+`replanning.py`, see the end.
 
 - **Plans** are made on each scan but the last with `weight_prediction.py`, on the phase with the tumour nearest to
   its mean position. In 3 cases they have the same coverage (100%) as with 600 steps.
@@ -81,3 +82,21 @@ rule of 10 points was chosen before.
   vertebra's position. In 5 patients (113, 115, 117, 118 and 119) the cord has no contour, so its dose was not limited.
 - The price of a new plan is only a number of points here. Its checks and the time of the staff are not in it.
 - The first plan is only judged after the second scan. Until then it covers between 5 and 100%, and no rule can change that.
+
+## In the code
+
+`replanning.py` follows a patient from scan to scan, and can be run again after each new one:
+
+    python -m pybrimstone.replanning measure 4D-LUNG positions.json
+    python -m pybrimstone.replanning follow 4D-LUNG/110_HM10395 positions.json MODELS OUT
+
+- **The rule** is the gain of 10 points, or with `--rule today` the coverage on the scan, with 80%.
+- **It only makes a new plan if that can matter**: when the plan in use is predicted to cover 90% or more, none can
+  gain 10 points. Patient 110 needs 3 plans for 5 scans, in about a minute on the GPU.
+- **It skips scans that it can not trust**: without a contour of the tumour or vertebra, or with the carina more than 12 mm from
+  where it was, as then another vertebra was contoured. Those are the 3 scans that were left out by hand.
+  Scans on the same day as the one before are skipped too.
+- **It says which organs have no contour**, as their dose is then not limited.
+
+With the plans from above, it makes the same decision in 84 of 86 cases (both rules). The other two are within a few
+points of the threshold. It uses 1200 shifts and not 300, so that chance matters less.
