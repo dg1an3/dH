@@ -37,6 +37,26 @@ than 12 mm from its median position in the patient), and patient 103, with the s
 in both scans. Some scans have one contour for all phases. A tumour that shrinks on one side
 also has another centre, and that is part of the drift here.
 
+## A drift rate for each patient
+
+The walk is the same for all patients, so that a tumour that has moved a lot gets no more room
+than one that has not. An experiment, not in the code: the variance of each patient's walk has
+a scale of its own, log-normal around that of all, and the belief is about it as well. With
+one more unknown, the belief is a sum over 21 values of it, which is as good as exact.
+
+It is no better for the next scan. For the same 44 predictions, with the patient left out:
+
+| Walk | -log p of the next position | Inside the 90% range | Error, rms |
+|---|---|---|---|
+| the same for all | 7.94 | 88% | 5.7 mm |
+| one for each patient | 7.93 | 88% | 5.7 mm |
+
+The difference is -0.01, from -0.16 to 0.11 (95%, patients drawn again). Patients may differ: in
+the fit to all, the scales are 0.7 to 1.8 times the walk. But even with
+all of a patient's scans it is only known to a factor of 1.2 to 1.4 (one standard deviation),
+and the gain in some patients (114, 108) is lost in
+others (111, 107).
+
 ## Plans for patient 114
 
 Each plan was made on one scan, and its dose calculated on the CT of a later one, with the
