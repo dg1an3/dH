@@ -304,7 +304,7 @@ def dose_matrix(
 def optimize_plan(
     case: Case, matrices: list[tuple[list[Beam], torch.Tensor]], goals: dict = GOALS,
     steps: int = 200, slope_variance: bool = False, entropy_weight: float = 0.0,
-    start: float = EQUAL_WEIGHT, setup_sigma: float = 0.0,
+    start: float | torch.Tensor = EQUAL_WEIGHT, rate: float = 0.3, setup_sigma: float = 0.0,
     breathing: Breathing | None = None, worst: float = 1.0,
     limits: list[Limit] | None = None, wasserstein: bool = False,
 ) -> LungPlan:
@@ -312,6 +312,7 @@ def optimize_plan(
     matrices are what dose_matrix returns for level 0, 1 and so on. The optimization goes
     from the last to the first, for steps at each, with RtModel's blur for the level.
     It scales them, in place, for equal weights to give the middle of the PTV's goal.
+    start can be predicted weights for the last of them: see weight_prediction.py.
 
     With setup_sigma, in mm, the PTV's goal is for the GTV, and the KL is averaged over
     random SetupShifts of the patient instead of adding a margin. With breathing, the dose
@@ -357,7 +358,7 @@ def optimize_plan(
     def finer(weights, number):
         return finer_weights(weights, matrices[number + 1][0], matrices[number][0])
 
-    result = optimize(levels, steps, start=start, finer=finer,
+    result = optimize(levels, steps, rate=rate, start=start, finer=finer,
                       scenarios=scenarios or None, worst=worst, limits=limits,
                       kind=Wasserstein if wasserstein else Objective)
     return LungPlan(

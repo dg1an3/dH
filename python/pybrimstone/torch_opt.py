@@ -405,14 +405,15 @@ class Result:
 
 
 def optimize(
-    levels: list[Level], steps: int = 200, rate: float = 0.3, start: float = START_WEIGHT,
+    levels: list[Level], steps: int = 200, rate: float = 0.3,
+    start: float | torch.Tensor = START_WEIGHT,
     finer: Callable[[torch.Tensor, int], torch.Tensor] | None = None,
     scenarios: list[Scenarios] | None = None, worst: float = 1.0,
     limits: list[Limit] | None = None, kind: type[Objective] = Objective,
 ) -> Result:
     """
     Optimizes coarse to fine. levels[0] is the finest. start is each beamlet's weight
-    at first, by default as in PlanOptimizer. finer(weights, number) turns the weights of
+    at first, by default as in PlanOptimizer, or those of the coarsest level's beamlets. finer(weights, number) turns the weights of
     the level before levels[number] into its own. By default each beam has a single row of
     beamlets, as in RtModel. scenarios has those of each level, and worst and limits are the
     same for all: see Objective. kind can be Wasserstein.
@@ -426,7 +427,13 @@ def optimize(
     began = time.perf_counter()
     evaluations = 0
     first = levels[-1].influence
-    weights = torch.full((first.shape[1],), start, device=device, dtype=first.dtype)
+    if isinstance(start, torch.Tensor):
+        if start.shape != (first.shape[1],):
+            raise ValueError(f"{len(start)} weights to start from, for {first.shape[1]} beamlets")
+        # where the sigmoid is flat, a beamlet would hardly change any more
+        weights = start.to(first).clamp(0.01 * MAX_WEIGHT, 0.99 * MAX_WEIGHT)
+    else:
+        weights = torch.full((first.shape[1],), start, device=device, dtype=first.dtype)
 
     for number in reversed(range(len(levels))):
         level = levels[number]

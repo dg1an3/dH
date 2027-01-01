@@ -280,6 +280,7 @@ python -m pytest tests/test_lung_plan.py
 `tumour_drift.py` infers how the tumour drifts between scans, by its free energy.
 `python -m pybrimstone.plan_library CASES LIBRARY --count 20` makes plans for many cases.
 `dose_prediction.py` learns from them to predict the dose that the optimizer reaches.
+`weight_prediction.py` predicts beamlet weights, from which the optimizer needs few steps.
 `Level.build` in `torch_opt.py` makes the objective from any dose matrix and goals.
 Unlike RtModel, these plans do not change the histogram's blur with the beamlet weights
 (`slope_variance`): with it, the PTV's dose was less uniform. `--entropy WEIGHT` adds the
