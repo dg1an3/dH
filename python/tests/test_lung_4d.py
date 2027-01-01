@@ -120,7 +120,7 @@ def test_load(tmp_path):
             data.PixelData = np.full((64, 64), 100 * n, dtype=np.uint16).tobytes()
             save(data, folder / f"CT_{phase}" / f"{n}.dcm")
         data, roi, name = Dataset(), Dataset(), Dataset()
-        name.ROINumber, name.ROIName = 1, f"Tumor_c{phase}"
+        name.ROINumber, name.ROIName = 1, {"00": "Tumor_c00", "50": "Tumor__c50"}[phase]  # some have both
         roi.ReferencedROINumber, roi.ContourSequence = 1, []
         for n in range(4):
             loop, z = Dataset(), low + 2 + 3.0 * n - (low + 2) % 3
