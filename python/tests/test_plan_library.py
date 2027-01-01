@@ -53,7 +53,7 @@ def test_concerns(path):  # noqa: F811
     assert len(concerns(case, bad)) == 6
     case.masks["GTV"] = torch.roll(case.masks["GTV"], 5, 0)
     assert "the tumour is near the end of the CT" in concerns(case, good)
-    assert SPACING * 2 < 30
+    assert SPACING < 15
 
 
 def test_too_large_for_the_memory(path, tmp_path, monkeypatch):  # noqa: F811

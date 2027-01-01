@@ -32,3 +32,35 @@ spots. Each plan lists its concerns, such as organs without a contour. This is a
   esophagus and 406 the cord.
 - The outline of the body has some of the couch: 18 cm3 (median), and more than 100 in one
   case.
+
+## All cases
+
+Date: 2027-01-01
+
+All 411 cases have a plan, in 90 s each (median), without failures. 388 are covered in at least 90% of
+the shifts. Of the 23 others:
+
+- **12 have a tumour less than 15 mm from the end of the CT**, and in 10 of them the CT cuts
+  through it. Of all cases, 13 are that near, and only one of them has good coverage. They are
+  not to learn from. The concern was for 30 mm, which had 34 cases, most with good plans: it is now
+  for 15 mm, and 398 cases are left.
+- **10 have a tumour within 13 mm of the cord**, where the cord's limit works against the
+  coverage. These are to keep.
+- **1 is just below 90%** without a clear reason (LUNG1-075).
+
+## Without the heart's contour
+
+284 cases have no contour of the heart. To see what that does, 12 cases that have one, with the
+tumour within 20 mm of it and no other concerns, were planned as if they had none:
+
+| Mean dose of the heart, Gy | With the contour | Without |
+|---|---|---|
+| LUNG1-030 | 14.3 | 25.7 |
+| LUNG1-043 | 11.5 | 20.3 |
+| LUNG1-046 | 11.0 | 17.7 |
+| LUNG1-006 | 8.0 | 10.6 |
+| the 8 others, mean | 5.0 | 5.2 |
+
+So it matters a lot for some tumours near the heart, and little for the others. In 34 of the
+127 cases with a contour the tumour is that near. If the 284 are alike, which is not known, about 75
+have a tumour near the heart, and about 25 of these plans give it several Gy more than they need to.
