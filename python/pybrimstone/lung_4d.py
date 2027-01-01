@@ -37,12 +37,13 @@ class Scan:
     masks: dict[str, dict[str, torch.Tensor]]  # by structure and phase, as in the files
 
     @classmethod
-    def load(cls, folder: Path, shape=(96, 168, 168), device="cpu") -> "Scan":
-        """The grid is around the tumour, and its slices are the CT's."""
+    def load(cls, folder: Path, shape=(96, 168, 168), device="cpu",
+             phases: list[str] | None = None) -> "Scan":
+        """The grid is around the tumour, and its slices are the CT's. By default all phases."""
         import pydicom
 
         folder = Path(folder)
-        phases = sorted(d.name[3:] for d in folder.glob("CT_*"))
+        phases = phases or sorted(d.name[3:] for d in folder.glob("CT_*"))
         contours = {phase: _contours(folder / f"RTSTRUCT_{phase}") for phase in phases}
         tumour = np.concatenate([
             loop for phase in phases for loop in contours[phase]["Tumor"]
