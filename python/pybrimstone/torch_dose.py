@@ -86,6 +86,15 @@ class Kernel:
             MU[energy] if mu is None else mu,
         )
 
+    def merged(self, cones: int) -> "Kernel":
+        """With only so many cones: neighbours are joined, at the mean angle of their energy."""
+        groups = np.array_split(np.arange(len(self.angles)), min(cones, len(self.angles)))
+        energy = self.cumulative[:, -1]
+        return replace(
+            self, angles=np.array([np.average(self.angles[g], weights=energy[g]) for g in groups]),
+            cumulative=np.stack([self.cumulative[g].sum(0) for g in groups]),
+        )
+
 
 @dataclass
 class Volume:
@@ -162,9 +171,15 @@ class Beam:
         steps = [np.arange(math.floor((low[i] - reach[i]) / size[i]),
                            math.ceil((high[i] + reach[i]) / size[i]) + 1) * size[i] for i in (0, 1)]
         centres = np.stack(np.meshgrid(*steps, indexing="ij"), -1).reshape(-1, 2)
-        gap = np.maximum(np.abs(centres[:, None] - plane) - np.array(size) / 2, 0)
-        near = ((gap / reach) ** 2).sum(-1) < 1
-        beam.beamlets = centres[near.any(1)]
+        # on the GPU if it has doubles: these are many pairs
+        device = target.device if target.device.type == "cuda" else "cpu"
+        points, limit, edge = (torch.from_numpy(a).to(device)
+                               for a in (plane, reach, np.array(size) / 2))
+        near = []
+        for some in torch.from_numpy(centres).to(device).split(64):
+            gap = ((some[:, None] - points).abs() - edge).clamp(min=0)
+            near.append((((gap / limit) ** 2).sum(-1) < 1).any(1))
+        beam.beamlets = centres[torch.cat(near).cpu().numpy()]
         return beam
 
 
@@ -232,19 +247,24 @@ def _covered(centres: torch.Tensor, low: torch.Tensor, high: torch.Tensor, spaci
 
 def beam_dose(
     density: Volume, beam: Beam, kernel: Kernel, *, spacing: float | None = None,
-    azimuths: int = 8, reach: float = 200.0, margin: float = 100.0,
-    density_scaling: bool = True, stagger: bool = True, rays_at_once: int = 16,
+    azimuths: int = 8, cones: int | None = None, reach: float = 200.0, margin: float = 100.0,
+    density_scaling: bool = True, stagger: bool = True, rays_at_once: int = 64,
 ) -> BeamDose:
     """
     The dose of each of a beam's beamlets.
 
     spacing: of the beam's grid, in mm. By default the density's smallest.
     azimuths: directions around each of the kernel's cones.
+    cones: how many to join the kernel's into, None for all. With 12, and 4 azimuths, a
+        plan's dose is as good and takes a quarter of the time, but not the faint dose
+        far from a single beam: see notes/faster_dose.md.
     reach: how far energy is followed, in mm.
     margin: how far outside the beam dose is calculated, in mm.
     density_scaling: False spreads energy as in water, as RtModel does.
     stagger: turn every other cone by half a step, and start them at different depths.
     """
+    if cones is not None:
+        kernel = kernel.merged(cones)
     device, dtype = density.values.device, torch.float32
     h = float(min(density.spacing) if spacing is None else spacing)
     axes = beam.axes()
@@ -335,23 +355,37 @@ def beam_dose(
 
     dose = torch.zeros(len(centres) * rho.numel(), device=device, dtype=dtype)
     base = beamlet * rho.numel()
-    size = torch.tensor(rho.shape, device=device)
     flat_rho = rho.flatten()
+    sizes, flat_at = np.array(rho.shape), sources
+    lowest, highest = at.amin(0).cpu().numpy(), at.amax(0).cpu().numpy()
     for chunk in range(0, len(offsets), rays_at_once):
         rays = torch.arange(chunk, min(chunk + rays_at_once, len(offsets)), device=device)
         cone = (rays // azimuths)[:, None]
-        offset = torch.as_tensor(offsets[chunk : chunk + rays_at_once], device=device)
+        steps = offsets[chunk : chunk + rays_at_once]
+        # from the bounds of all sources, so that the GPU does not have to be waited for
+        ended = ((highest + steps < 0) | (lowest + steps >= sizes)).any(2).all(0)
+        leaves = (lowest + steps.min(0) < 0) | (highest + steps.max(0) >= sizes)
+        offset = torch.as_tensor(steps, device=device)
+        flat_offset = (offset[..., 0] * nu + offset[..., 1]) * nv + offset[..., 2]
         length = torch.as_tensor(lengths[chunk : chunk + rays_at_once], device=device, dtype=dtype)
         radius = torch.zeros(len(rays), len(sources), device=device, dtype=dtype)
         before = torch.zeros_like(radius)
         for n in range(offset.shape[1]):
-            end = at + offset[:, None, n]  # [ray, source, wuv]
-            inside = ((end >= 0) & (end < size)).all(-1)
-            if not inside.any():
+            if ended[n]:
                 break
-            end = (end[..., 0] * nu + end[..., 1]) * nv + end[..., 2]
-            end = torch.where(inside, end, 0)
-            here = flat_rho[end] * inside
+            end = flat_at + flat_offset[:, n, None]  # [ray, source]
+            # only look for voxels that are outside where there can be any
+            inside = None
+            for axis in range(3):
+                if leaves[n, axis]:
+                    there = at[:, axis] + offset[:, n, axis, None]
+                    within = (there >= 0) & (there < int(sizes[axis]))
+                    inside = within if inside is None else inside & within
+            if inside is None:
+                here = flat_rho[end]
+            else:
+                end = torch.where(inside, end, 0)
+                here = flat_rho[end] * inside
             radius = radius + length[:, n, None] * (here if density_scaling else 1.0)
             after = energy_within(cone, radius)
             # energy left in the voxel, over its mass
@@ -365,7 +399,7 @@ def beam_dose(
 
 def influence_matrix(
     density: Volume, beams: list[Beam], kernel: Kernel, voxels: torch.Tensor,
-    beamlets_at_once: int = 128, **options,
+    beamlets_at_once: int = 64, **options,
 ) -> torch.Tensor:
     """
     The dose of every beamlet, beam after beam, in some of the density's voxels,

@@ -279,8 +279,9 @@ def dose_matrix(
     Adds the PTV and Ring to the case's masks. Returns the beams, and the dose of each
     beamlet in the body's voxels [voxel, beamlet], not yet scaled. margin is the PTV's,
     around the GTV, in mm. Each level doubles the size of the voxels and beamlets.
-    options are those of beam_dose.
+    options are those of beam_dose, here with fewer directions than its own defaults.
     """
+    options = {"azimuths": 4, "cones": 12, **options}
     if "GTV" not in case.masks:
         raise ValueError(f"{case.name} has no GTV")
     volume, masks = case.density, case.masks
