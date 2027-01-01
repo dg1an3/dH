@@ -46,10 +46,35 @@ A tumour drifts between scans, so a plan gets worse with time. With a new plan i
 The rule is that of active inference in its simplest form: observe (the scan), update the belief, and take
 the action with the better expected outcome, with a price for replanning (the 5 to 20 points).
 
+## With the dose calculated again
+
+Above, the dose moves with the vertebra. Here it is calculated again on the CT of the next scan, for the 31 of
+the 44 decisions where there is one (all but each patient's last). The plans, the predictions and the rules are the same, and the
+rule of 10 points was chosen before.
+
+| Replan if | New plans | Coverage, mean | At least 90% | Dose moved, mean |
+|---|---|---|---|---|
+| never | 0 | 77.0% | 45% | 74.6% |
+| always | 31 | 89.4% | 74% | 90.4% |
+| the tumour is more than 8 mm from where it was planned | 6 | 86.8% | 71% | 85.9% |
+| the plan covers less than 80% today | 10 | 89.1% | 71% | 90.4% |
+| the plan is predicted to cover less than 80% | 11 | 89.4% | 74% | 90.9% |
+| **a new plan is predicted to cover 10 points more** | 10 | 89.8% | 74% | 91.1% |
+| ... 20 points | 8 | 90.3% | 74% | 91.0% |
+
+- **The result holds.** The rule is as good as always (+0.4 points, 95% interval -2 to 2) with a third of the plans, and
+  13 points better than never (1 to 28).
+- **Moving the dose is a good shortcut.** In 108 pairs of a plan and a later scan, the coverage has the same mean (83.7%) and
+  differs by 2.3 points on average, by 5 or less in 86%. The largest differences are where the D98 is close to
+  57 Gy: 24 points in patient 113, and about 20 in patient 109, which has the largest tumour.
+- **Looking ahead is not clearly better than today's coverage**: +0.7 points (0 to 2) for 10 points against
+  80% today, with as many plans.
+- **No rule helps patient 113**: 46 to 57%. Its tumour jumps 10 to 13 mm before the fourth
+  scan, and no plan from before covers it there in more than 24% of the shifts.
+
 ## Limits
 
-- The dose is moved with the vertebra, and not calculated again on the next scan. The setup is taken to be
-  aligned to the vertebra.
+- The setup is taken to be aligned to the vertebra. Only the tumour is judged, not the dose to the organs on the next scan.
 - The thresholds were not fixed before, and the rules were compared on the same 44 decisions, from 13 patients. The
   differences between good rules are small, and some can be chance.
 - Most repeat scans only have the tumour's contour. The organs are copied from an earlier scan, in the
