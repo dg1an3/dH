@@ -17,7 +17,7 @@ from pybrimstone.lung_plan import (
     mobility, objective_regions, scenarios_for, setup_statistics, shifted, statistics,
 )
 from pybrimstone.torch_dose import Beam, Kernel, influence_matrix
-from pybrimstone.torch_opt import Objective
+from pybrimstone.torch_opt import Limit, Objective
 
 SPACING = 8.0
 QUICK = dict(margin=8.0, beams=5, beamlet=12.0, azimuths=4, reach=60.0)
@@ -201,6 +201,17 @@ def test_plan_with_shifts(path):
         results.append(setup_statistics(plan, sigma, count=40)["GTV D98, median"])
     assert plan.level.names[0] == "GTV" and "PTV" not in plan.level.names
     assert results[1] > results[0] + 3
+
+
+def test_limits_with_shifts(path):
+    # the PTV's limit is for the GTV when there are shifts, and in Gy
+    case = Case.load(path)
+    lowest = []
+    for limits in (None, [Limit("PTV", 57.0, 0.1, minimum=True), Limit("Heart", 40.0, 0.1)]):
+        plan = make_plan(case, steps=60, levels=2, setup_sigma=6.0, limits=limits, worst=0.5,
+                         **{**QUICK, "margin": 12.0})
+        lowest.append(setup_statistics(plan, 6.0, count=40)["GTV D98, 10th percentile"])
+    assert lowest[1] > lowest[0]
 
 
 def test_breathing_path():

@@ -19,14 +19,16 @@ import argparse
 import json
 import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 import torch
 
 from .torch_dose import Beam, Kernel, Volume, _sample, influence_matrix
-from .torch_opt import LEVEL_SIGMA, MAX_WEIGHT, Goal, Level, Objective, default_device, optimize
+from .torch_opt import (
+    LEVEL_SIGMA, MAX_WEIGHT, Goal, Level, Limit, Objective, default_device, optimize,
+)
 
 LABELS = ["Esophagus", "Heart", "Lung_L", "Lung_R", "Lungs", "SpinalCord", "GTV"]  # by bit
 GY = 0.01  # the objective's unit of dose is 100 Gy, as in RtModel
@@ -302,7 +304,8 @@ def optimize_plan(
     case: Case, matrices: list[tuple[list[Beam], torch.Tensor]], goals: dict = GOALS,
     steps: int = 200, slope_variance: bool = False, entropy_weight: float = 0.0,
     start: float = EQUAL_WEIGHT, setup_sigma: float = 0.0,
-    breathing: Breathing | None = None,
+    breathing: Breathing | None = None, worst: float = 1.0,
+    limits: list[Limit] | None = None,
 ) -> LungPlan:
     """
     matrices are what dose_matrix returns for level 0, 1 and so on. The optimization goes
@@ -313,6 +316,9 @@ def optimize_plan(
     random SetupShifts of the patient instead of adding a margin. With breathing, the dose
     in each is the average over that. The PTV still sets the beams, the Ring and the scale.
 
+    With worst, only that part of the shifts counts, the worst for each goal. limits are in
+    Gy, and one for the PTV is for what its goal is for.
+
     slope_variance (never on the coarsest of several levels) changes the histograms' blur with the weights, as RtModel does. Here that gives a worse PTV: the objective can then fall
     through the blur and not the dose. For LUNG1-003 at one resolution, D95 was 59.0 Gy with it and 60.4
     without, and D2 66.1 and 63.8, with similar doses to the organs.
@@ -322,6 +328,11 @@ def optimize_plan(
     target = "GTV" if uncertain else "PTV"
     goals = {target if name == "PTV" else name: goal for name, goal in goals.items()}
     names = [name for name in goals if name in case.masks]
+    limits = [
+        replace(limit, name=target if limit.name == "PTV" else limit.name,
+                dose=limit.dose * GY, weight=limit.weight / GY**2)
+        for limit in limits or [] if limit.name == "PTV" or limit.name in names
+    ]
     middle = (points[0][0] + points[-1][0]) / 2 * GY
     levels, scenarios = [], []
     for number, (beams, influence) in enumerate(matrices):
@@ -345,7 +356,7 @@ def optimize_plan(
         return finer_weights(weights, matrices[number + 1][0], matrices[number][0])
 
     result = optimize(levels, steps, start=start, finer=finer,
-                      scenarios=scenarios or None)
+                      scenarios=scenarios or None, worst=worst, limits=limits)
     return LungPlan(
         case, matrices[0][0], levels[0], result.weights, result.objective,
         {"optimization": result.seconds},
@@ -355,14 +366,15 @@ def optimize_plan(
 def make_plan(
     case: Case, goals: dict = GOALS, steps: int = 200, entropy_weight: float = 0.0,
     levels: int = 3, setup_sigma: float = 0.0,
-    breathing: Breathing | None = None, **options,
+    breathing: Breathing | None = None, worst: float = 1.0,
+    limits: list[Limit] | None = None, **options,
 ) -> LungPlan:
     """options are those of dose_matrix."""
     start = time.perf_counter()
     matrices = [dose_matrix(case, level=level, **options) for level in range(levels)]
     seconds = time.perf_counter() - start
     plan = optimize_plan(case, matrices, goals, steps, entropy_weight=entropy_weight,
-                         setup_sigma=setup_sigma, breathing=breathing)
+                         setup_sigma=setup_sigma, breathing=breathing, worst=worst, limits=limits)
     plan.seconds = {"dose matrix": seconds, **plan.seconds}
     return plan
 

@@ -15,7 +15,9 @@ import numpy as np
 import pytest
 import torch
 
-from pybrimstone.torch_opt import LEVEL_SIGMA, Goal, Level, Objective, optimize, to_finer_level
+from pybrimstone.torch_opt import (
+    LEVEL_SIGMA, Goal, Level, Limit, Objective, optimize, to_finer_level,
+)
 
 DATA = Path(__file__).parent / "data" / "phantom_plan"
 
@@ -152,3 +154,44 @@ def test_optimize_skips_a_level_without_voxels():
     empty.regions = empty.regions[:, :0]
     # the same number of beamlets, so only the starting weights are interpolated
     assert optimize([level, empty], steps=20).evaluations == 20
+
+
+def test_limit_is_on_the_worst_voxels():
+    dose, region = torch.arange(100.0), torch.ones(100)
+    # the highest 2 are 99 and 98, and the lowest 0 and 1
+    assert float(Limit("", 97.0, 0.5).penalty(dose, region)) == pytest.approx(0.5 * (4 + 1) / 2)
+    least = Limit("", 2.0, 1.0, minimum=True)
+    assert float(least.penalty(dose, region)) == pytest.approx((4 + 1) / 2)
+    assert float(Limit("", 99.0, 1.0).penalty(dose, region)) == 0
+    assert float(least.penalty(dose, 0 * region)) == 0
+
+
+def test_worst_scenarios_are_chosen_for_each_goal():
+    level = Level.load(DATA / "level2", dtype=torch.float64)
+    x = torch.from_numpy(np.load(DATA / "level2" / "ref_x.npy"))[0]
+    factors = (0.7, 0.9, 1.1, 1.3)
+
+    def scenarios(doses):
+        return torch.stack([f * doses for f in factors])
+
+    each = torch.stack([Objective(level)._terms(f * Objective(level)._doses(x)) for f in factors])
+    assert len(each[0]) == len(level.names) > 1
+    for worst, count in ((0.25, 1), (0.5, 2), (1.0, 4)):
+        expected = each.sort(0, descending=True).values[:count].mean(0).sum()
+        assert float(Objective(level, scenarios, worst).kl(x)) == pytest.approx(float(expected))
+    with pytest.raises(ValueError):
+        Objective(level, scenarios, 0.0)
+
+
+def test_limit_changes_the_plan():
+    levels = [Level.load(DATA / f"level{n}") for n in (1, 2)]
+    organ = levels[0].names[1]
+    region = levels[0].regions[1] > 0.5
+
+    def highest(limits):
+        dose = levels[0].influence @ optimize(levels, limits=limits).weights
+        return float(torch.quantile(dose[region], 0.98))
+
+    before = highest(None)
+    cap = 0.8 * before
+    assert highest([Limit(organ, cap, 100.0)]) < cap + 0.25 * (before - cap)
