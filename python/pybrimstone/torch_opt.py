@@ -225,7 +225,8 @@ class Objective:
             for limit in limits or []
         ]
         # enough bins for the highest dose that the beamlets can deliver
-        highest = float(level.influence.clamp(min=0).sum(1).max()) * level.max_weight
+        highest = max(float(part.clamp(min=0).sum(1).max())  # not all at once, for the memory
+                      for part in level.influence.split(20000)) * level.max_weight
         self.bins = math.ceil((highest - level.bin_min) / level.bin_width) + 2
         full = self.bins + len(level.kernel_max) - 1
         self.target = torch.nn.functional.pad(
