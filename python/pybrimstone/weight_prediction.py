@@ -155,6 +155,13 @@ def _dose_net(models: Path, fold: int, device: str) -> DoseNet:
     return net.eval()
 
 
+def load_networks(models: Path, fold: int, device: str) -> tuple[DoseNet, WeightNet]:
+    """For quick_plan. They are not trained on that fifth of the cases."""
+    net = WeightNet().to(device)
+    net.load_state_dict(torch.load(models / f"weights{fold}.pt", map_location=device))
+    return _dose_net(models, fold, device), net.eval()
+
+
 def train_fold(data: Path, library: Path, models: Path, fold: int, device: str, **options):
     """A network that, like the dose's of the same fold, has not seen that fifth of the cases."""
     with np.load(data) as saved:
@@ -235,11 +242,8 @@ def main() -> None:
         torch.save(net.state_dict(), saved)
         print(f"{saved} is trained")
         return
-    net = WeightNet().to(args.device)
-    net.load_state_dict(torch.load(saved, map_location=args.device))
     case, recipe = Case.load(args.case, args.device), Recipe()
-    plan = quick_plan(case, _dose_net(args.models, args.fold, args.device), net.eval(), recipe,
-                      args.steps)
+    plan = quick_plan(case, *load_networks(args.models, args.fold, args.device), recipe, args.steps)
     print(", ".join(f"{name} {value:.1f} s" for name, value in plan.seconds.items()))
     print(", ".join(f"{name} {value:.1f}" for name, value in moved_statistics(plan, recipe).items()))
     args.folder.mkdir(parents=True, exist_ok=True)
