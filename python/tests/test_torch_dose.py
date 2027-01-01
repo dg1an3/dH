@@ -42,6 +42,26 @@ def test_kernel(energy):
     assert 0.9 < kernel.cumulative[:, -1].sum() < 1
 
 
+def test_merged_kernel():
+    kernel = Kernel.load(6)
+    fewer = kernel.merged(5)
+    assert len(fewer.angles) == 5 and (np.diff(fewer.angles) > 0).all()
+    assert np.allclose(fewer.cumulative.sum(0), kernel.cumulative.sum(0))
+    same = kernel.merged(100)
+    assert np.allclose(same.angles, kernel.angles) and len(same.angles) == len(kernel.angles)
+
+
+def test_fewer_directions_give_the_same_field():
+    density = np.ones((40, 40, 40))
+    density[:, 15:25] = 0.25  # as lung
+    volume, kernel = box(density), Kernel.load(6)
+    full, fewer = (beam_dose(volume, field(60.0), kernel, **options).dose[0]
+                   for options in ({}, dict(azimuths=4, cones=12)))
+    # 4.2% in the worst voxel, and much less in nearly all
+    assert float((fewer - full).abs().max() / full.max()) < 0.05
+    assert float(((fewer - full) ** 2).mean().sqrt() / full.max()) < 0.004
+
+
 def test_terma_follows_attenuation_and_distance():
     kernel = Kernel.load(6)
     density = torch.ones(9, 41, 9)
