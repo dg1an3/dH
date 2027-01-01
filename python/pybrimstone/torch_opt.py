@@ -67,6 +67,7 @@ class Level:
     max_weight: float
     cpp_gradient_ms: float  # what the C++ objective and gradient took
     entropy_weight: float = 0.0
+    goals: "list[Goal] | None" = None  # only Wasserstein needs them, as it has no histogram
 
     @classmethod
     def load(cls, folder: Path, device="cpu", dtype=torch.float32) -> "Level":
@@ -133,7 +134,7 @@ class Level:
             adaptive_var=torch.full((influence.shape[1],), var_max, device=device, dtype=dtype),
             bin_min=BIN_MIN, bin_width=bin_width, var_min=var_min, var_max=var_max,
             slope_variance=slope_variance, input_scale=input_scale, max_weight=max_weight,
-            cpp_gradient_ms=math.nan, entropy_weight=entropy_weight,
+            cpp_gradient_ms=math.nan, entropy_weight=entropy_weight, goals=goals,
         )
 
     @property
@@ -158,6 +159,7 @@ class Goal:
     name: str
     weight: float
     points: list[tuple[float, float]]
+    minimum: bool = False  # less than the lowest dose is wrong as well: for Wasserstein
 
     def target(self, bin_min: float, bin_width: float, kernels: list[np.ndarray]) -> np.ndarray:
         """The blurred histogram, as in KLDivTerm::GetTargetGBins."""
@@ -182,7 +184,7 @@ class Limit:
     weight for each unit beyond, squared.
     """
 
-    name: str  # one of the level's goals
+    name: str | None  # one of the level's goals, or None for all voxels
     dose: float
     weight: float
     minimum: bool = False  # the least dose, and not the most
@@ -216,8 +218,12 @@ class Objective:
             raise ValueError("worst is a part of the scenarios: more than 0, and at most 1")
         self.level = level
         self.scenarios, self.worst = scenarios, worst
-        self.limits = [(limit, level.regions[level.names.index(limit.name)])
-                       for limit in limits or []]
+        everywhere = torch.ones_like(level.regions[0])
+        self.limits = [
+            (limit, everywhere if limit.name is None
+             else level.regions[level.names.index(limit.name)])
+            for limit in limits or []
+        ]
         # enough bins for the highest dose that the beamlets can deliver
         highest = float(level.influence.clamp(min=0).sum(1).max()) * level.max_weight
         self.bins = math.ceil((highest - level.bin_min) / level.bin_width) + 2
@@ -311,9 +317,11 @@ class Objective:
 
     def _terms(self, doses: torch.Tensor) -> torch.Tensor:
         """Each goal's weighted KL divergence, and then each limit's penalty."""
-        kl = self._kl(self._histograms(doses))
-        return torch.cat([kl, *(limit.penalty(doses[0], region)[None]
+        return torch.cat([self._goals(doses), *(limit.penalty(doses[0], region)[None]
                                 for limit, region in self.limits)])
+
+    def _goals(self, doses: torch.Tensor) -> torch.Tensor:
+        return self._kl(self._histograms(doses))
 
     def _kl(self, calc: torch.Tensor) -> torch.Tensor:
         target = self.target[:, : calc.shape[1]]
@@ -325,6 +333,52 @@ class Objective:
         value = self(x)
         (gradient,) = torch.autograd.grad(value, x)
         return value.detach(), gradient
+
+
+class Wasserstein(Objective):
+    """
+    As Objective, with the squared 2-Wasserstein distance to each goal in place of the KL
+    divergence, and only for dose on the wrong side. The voxels are put in order of dose, and
+    each is compared with the goal's dose for the same part of the volume: what is above it
+    counts, by its square. With Goal.minimum the order does not matter, and dose is wrong if
+    it is less than the goal's lowest or more than its highest.
+
+    Unlike the KL divergence, it grows with how wrong a dose is, and an organ with less dose
+    than its goal costs nothing. There is no blur.
+    """
+
+    def __init__(self, level: Level, *args, **options):
+        super().__init__(level, *args, **options)
+        if level.goals is None:
+            raise ValueError("the level has no goals: make it with Level.build")
+        self.parts = []
+        for region, goal in zip(level.regions, level.goals):
+            voxels = region.nonzero()[:, 0]
+            # from the highest dose, which no volume gets, to the lowest
+            points = torch.tensor(goal.points[::-1], dtype=region.dtype, device=region.device)
+            self.parts.append((voxels, region[voxels], *points.T, goal.minimum))
+
+    def _goals(self, doses: torch.Tensor) -> torch.Tensor:
+        return self.level.term_weights * torch.stack([
+            self._distance(doses[0][voxels], share, goal, volume, minimum)
+            for voxels, share, goal, volume, minimum in self.parts
+        ])
+
+    @staticmethod
+    def _distance(dose, share, goal, volume, minimum) -> torch.Tensor:
+        if len(dose) == 0:  # a structure can be between coarse voxels
+            return dose.new_zeros(())
+        if minimum:
+            wrong = (dose - goal[0]).clamp(min=0) + (goal[-1] - dose).clamp(min=0)
+        else:
+            dose, order = dose.sort(descending=True)
+            share = share[order]
+            # the part of the volume that gets more than the middle of each voxel
+            part = (share.cumsum(0) - share / 2) / share.sum()
+            high = torch.searchsorted(volume.contiguous(), part).clamp(1, len(volume) - 1)
+            slope = (goal[high] - goal[high - 1]) / (volume[high] - volume[high - 1]).clamp(min=1e-9)
+            wrong = (dose - goal[high - 1] - slope * (part - volume[high - 1])).clamp(min=0)
+        return (share * wrong.square()).sum() / share.sum()
 
 
 def to_finer_level(weights: torch.Tensor, beams: int, beamlets: int) -> torch.Tensor:
@@ -354,14 +408,14 @@ def optimize(
     levels: list[Level], steps: int = 200, rate: float = 0.3, start: float = START_WEIGHT,
     finer: Callable[[torch.Tensor, int], torch.Tensor] | None = None,
     scenarios: list[Scenarios] | None = None, worst: float = 1.0,
-    limits: list[Limit] | None = None,
+    limits: list[Limit] | None = None, kind: type[Objective] = Objective,
 ) -> Result:
     """
     Optimizes coarse to fine. levels[0] is the finest. start is each beamlet's weight
     at first, by default as in PlanOptimizer. finer(weights, number) turns the weights of
     the level before levels[number] into its own. By default each beam has a single row of
     beamlets, as in RtModel. scenarios has those of each level, and worst and limits are the
-    same for all: see Objective.
+    same for all: see Objective. kind can be Wasserstein.
 
     Uses Adam because it needs one gradient per step and no line search. The
     histogram's slope jumps as voxels move between bins, which stopped L-BFGS's
@@ -384,7 +438,7 @@ def optimize(
         # structures can fall between the voxels of the coarsest level
         if len(level.influence) == 0:
             continue
-        objective = Objective(level, scenarios and scenarios[number], worst, limits)
+        objective = kind(level, scenarios and scenarios[number], worst, limits)
         x = objective.parameters(weights)
         optimizer = torch.optim.Adam([x], lr=rate)
         schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps)
@@ -397,7 +451,7 @@ def optimize(
 
     synchronize(device)
     seconds = time.perf_counter() - began
-    final = Objective(levels[0], scenarios and scenarios[0], worst, limits)
+    final = kind(levels[0], scenarios and scenarios[0], worst, limits)
     return Result(weights, float(final(final.parameters(weights))), evaluations, seconds)
 
 

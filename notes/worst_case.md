@@ -19,6 +19,8 @@ covered the tumour less often than a margin. This tests two additions to the obj
   same volume at 57 Gy (577 and 573 cm3). 15 mm covers 87%, with 699 cm3.
 - **The cord gets less:** 34 to 43 Gy with the belief, and 44 to 64 Gy with margins, where the
   limit is only for the planned position.
+- **Later:** `wasserstein.md` limits the hot spots, and finds a 10 mm margin that does as well
+  as the belief for the tumour.
 - **The hot spots are not acceptable:** 84 to 101 Gy with the belief and limits, 68 to 85 Gy
   with margins. Nothing but the KL divergence is against them, and it hardly changes with
   the dose there. They need a limit as well.

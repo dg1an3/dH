@@ -27,7 +27,7 @@ import torch
 
 from .torch_dose import Beam, Kernel, Volume, _sample, influence_matrix
 from .torch_opt import (
-    LEVEL_SIGMA, MAX_WEIGHT, Goal, Level, Limit, Objective, default_device, optimize,
+    LEVEL_SIGMA, MAX_WEIGHT, Goal, Level, Limit, Objective, Wasserstein, default_device, optimize,
 )
 
 LABELS = ["Esophagus", "Heart", "Lung_L", "Lung_R", "Lungs", "SpinalCord", "GTV"]  # by bit
@@ -305,7 +305,7 @@ def optimize_plan(
     steps: int = 200, slope_variance: bool = False, entropy_weight: float = 0.0,
     start: float = EQUAL_WEIGHT, setup_sigma: float = 0.0,
     breathing: Breathing | None = None, worst: float = 1.0,
-    limits: list[Limit] | None = None,
+    limits: list[Limit] | None = None, wasserstein: bool = False,
 ) -> LungPlan:
     """
     matrices are what dose_matrix returns for level 0, 1 and so on. The optimization goes
@@ -317,7 +317,8 @@ def optimize_plan(
     in each is the average over that. The PTV still sets the beams, the Ring and the scale.
 
     With worst, only that part of the shifts counts, the worst for each goal. limits are in
-    Gy, and one for the PTV is for what its goal is for.
+    Gy, and one for the PTV is for what its goal is for. wasserstein uses that distance to
+    the goals in place of the KL divergence.
 
     slope_variance (never on the coarsest of several levels) changes the histograms' blur with the weights, as RtModel does. Here that gives a worse PTV: the objective can then fall
     through the blur and not the dose. For LUNG1-003 at one resolution, D95 was 59.0 Gy with it and 60.4
@@ -331,7 +332,7 @@ def optimize_plan(
     limits = [
         replace(limit, name=target if limit.name == "PTV" else limit.name,
                 dose=limit.dose * GY, weight=limit.weight / GY**2)
-        for limit in limits or [] if limit.name == "PTV" or limit.name in names
+        for limit in limits or [] if limit.name in ("PTV", None) or limit.name in names
     ]
     middle = (points[0][0] + points[-1][0]) / 2 * GY
     levels, scenarios = [], []
@@ -346,7 +347,7 @@ def optimize_plan(
         coarsest = number > 0 and number == len(matrices) - 1
         levels.append(Level.build(
             influence, regions,
-            [Goal(n, goals[n][0], [(dose * GY, part) for dose, part in goals[n][1]])
+            [Goal(n, goals[n][0], [(dose * GY, part) for dose, part in goals[n][1]], n == target)
              for n in names],
             len(beams), sigma=LEVEL_SIGMA[number], entropy_weight=entropy_weight,
             slope_variance=slope_variance and not coarsest,
@@ -356,7 +357,8 @@ def optimize_plan(
         return finer_weights(weights, matrices[number + 1][0], matrices[number][0])
 
     result = optimize(levels, steps, start=start, finer=finer,
-                      scenarios=scenarios or None, worst=worst, limits=limits)
+                      scenarios=scenarios or None, worst=worst, limits=limits,
+                      kind=Wasserstein if wasserstein else Objective)
     return LungPlan(
         case, matrices[0][0], levels[0], result.weights, result.objective,
         {"optimization": result.seconds},
@@ -367,14 +369,15 @@ def make_plan(
     case: Case, goals: dict = GOALS, steps: int = 200, entropy_weight: float = 0.0,
     levels: int = 3, setup_sigma: float = 0.0,
     breathing: Breathing | None = None, worst: float = 1.0,
-    limits: list[Limit] | None = None, **options,
+    limits: list[Limit] | None = None, wasserstein: bool = False, **options,
 ) -> LungPlan:
     """options are those of dose_matrix."""
     start = time.perf_counter()
     matrices = [dose_matrix(case, level=level, **options) for level in range(levels)]
     seconds = time.perf_counter() - start
     plan = optimize_plan(case, matrices, goals, steps, entropy_weight=entropy_weight,
-                         setup_sigma=setup_sigma, breathing=breathing, worst=worst, limits=limits)
+                         setup_sigma=setup_sigma, breathing=breathing, worst=worst, limits=limits,
+                         wasserstein=wasserstein)
     plan.seconds = {"dose matrix": seconds, **plan.seconds}
     return plan
 
