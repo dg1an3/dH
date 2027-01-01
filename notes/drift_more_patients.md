@@ -14,6 +14,8 @@ settings fixed before.
   16 points. In the other four it is the same, within 2 points.
 - **Its worst patient is better:** 86%, and 65% with 10 mm. 15 mm covers 98%, and at least 91%,
   for 19% more volume.
+- **That is from averaging over the setup and breathing, and not from the drift**, which makes
+  the plans larger: see *Without the drift*.
 - **The cord gets less where it is near:** at most 42 Gy, and 57 Gy with 10 mm.
 - **The lungs get more**, by 0.5 to 1.0 Gy on average over them than with 10 mm, except in
   109.
@@ -88,5 +90,27 @@ where it fits the CT best.
 | 116 | 10 mm margin | 100% | 61.7 | 61.3 | 265 | 8.3 | 39 | 64 |
 | 116 | 15 mm margin | 100% | 61.7 | 61.4 | 301 | 8.9 | 39 | 66 |
 
-Each patient is one drift, so this is six tests, and not 600. There is no plan here that
-averages without the drift, so part of the gain can be from averaging over the shifts.
+Each patient is one drift, so this is six tests, and not 600.
+
+## Without the drift
+
+The same plans as the belief's, but for a tumour that does not drift, were made later. "Margin"
+is the coverage of a margin with the same volume as the plan before it.
+
+| Patient | No drift | cm3 | Margin | Belief | cm3 | Margin |
+|---|---|---|---|---|---|---|
+| 107 | 92% | 123 | 91% | 97% | 136 | 95% |
+| 109 | 77% | 958 | 66% | 87% | 1044 | 87% |
+| 110 | 84% | 231 | 65% | 95% | 246 | 79% |
+| 111 | 65% | 296 | 52% | 86% | 328 | 72% |
+| 115 | 90% | 88 | 82% | 100% | 105 | 99% |
+| 116 | 100% | 240 | 91% | 100% | 277 | 100% |
+
+- **The advantage over a margin is from averaging over the setup and breathing.** Without the
+  drift, plans cover 10 points more than a margin with the same volume, on average, and with
+  it 5. Part of that difference is that the coverage cannot be more than 100%.
+- **The drift makes the plan larger**: 94% covered with 356 cm3, and 85% with 323 cm3 without
+  it. The worst patient has 86%, and 65%.
+- **That is hardly for the patient.** After two scans, the belief's mean is within 1 mm of the
+  last position, and its standard deviation depends only on the time to the next scan and the
+  noise: 3 to 5 mm in all six.
