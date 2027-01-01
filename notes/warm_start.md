@@ -2,10 +2,14 @@
 
 Date: 2027-01-01
 
-An experiment, not in the code: a network predicts each beamlet's weight from what its ray goes
+This is in `weight_prediction.py` (`quick_plan`): a network predicts each beamlet's weight from what its ray goes
 through, with the dose that `dose_prediction.py` predicts as one of its inputs. It is a 2D network
 for each beam, which also sees the mean of the other beams. It is trained on the weights of 318 plans of the library in
 2 minutes, and is off by 0.015, where the same weight for all beamlets is off by 0.033 (the most is 0.2).
+
+With the faster dose of `faster_dose.md`, `weight_prediction.py plan` made three of these plans in 18 to 20 s:
+4 to 8 s for the dose, 1 s for the prediction, and 10 to 15 s for 25 steps. Other programs
+used about a third of the GPU then: the steps took 5 to 9 s for the same cases in the test above.
 
 The optimizer then starts from these weights, at the finest level only. It is compared with the usual
 start, coarse to fine with fewer steps, and with weights that are fitted to the

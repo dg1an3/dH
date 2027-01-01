@@ -22,7 +22,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .lung_plan import LABELS, PRESCRIPTION
+from .lung_plan import PRESCRIPTION, Case
 from .torch_opt import default_device
 
 ORGANS = ("GTV", "SpinalCord", "Esophagus", "Heart", "Lungs")
@@ -76,28 +76,43 @@ def open_beams(
     return total.reshape(density.shape)
 
 
-def prepare_case(case: Path, plan: Path, device: str = "cpu"):
-    """The network's input [channel, z, y, x], the dose (1 is the prescription), and if
-    each of ORGANS has a contour."""
+def from_centre(case: Case, position) -> np.ndarray:
+    """A position (x, y, z), from the middle of the grid: that is where the networks' origin is."""
+    shape, volume = np.array(case.density.values.shape[::-1]), case.density
+    middle = np.array(volume.origin) + (shape - 1) / 2 * np.array(volume.spacing)
+    return np.asarray(position, dtype=float) - middle
+
+
+def case_inputs(
+    case: Case, isocentre: np.ndarray, gantry: np.ndarray, beam: np.ndarray, beamlets: np.ndarray,
+) -> tuple[np.ndarray, list[bool]]:
+    """
+    The network's input [channel, z, y, x], and if each of ORGANS has a contour. The beams
+    are as plan_library saves them: beam has the number of each beamlet's.
+    """
     from scipy.ndimage import distance_transform_edt
 
-    with np.load(case) as data:
-        labels, hu = data["labels_packed"], data["ct_hu"].astype(np.float32)
-        body = np.unpackbits(data["body"])[: hu.size].reshape(hu.shape).astype(bool)
-        known = [bool(data["presence"][LABELS.index(name)]) for name in ORGANS]
-        spacing = float(data["grid_spacing"])
-    masks = [(labels >> LABELS.index(name) & 1).astype(bool) & has
+    known = [name in case.masks for name in ORGANS]
+    body = case.masks["Body"].cpu().numpy()
+    masks = [case.masks[name].cpu().numpy() if has else np.zeros_like(body)
              for name, has in zip(ORGANS, known)]
-    density = np.clip((hu + 1024) / 1024, 0, 1) * body
+    spacing = case.density.spacing[0]
     distance = (distance_transform_edt(~masks[0], sampling=spacing)
                 - distance_transform_edt(masks[0], sampling=spacing))
-    channels = [_halve(values) for values in (density, *masks, body, distance / 50)]
-    with np.load(plan) as data:
-        dose = _halve(data["dose"]) / PRESCRIPTION
-        beams = open_beams(torch.from_numpy(channels[0]).to(device), data["isocentre"],
-                           data["gantry"], data["beam"], data["beamlets"])
+    channels = [_halve(values) for values in (
+        case.density.values.cpu().numpy(), *masks, body, distance / 50)]
+    beams = open_beams(torch.from_numpy(channels[0]).to(case.masks["Body"].device),
+                       from_centre(case, isocentre), gantry, beam, beamlets)
     channels.append(beams.cpu().numpy() / 5 * (channels[6] > 0))
-    return np.stack(channels).astype(np.float16), dose.astype(np.float16), known
+    return np.stack(channels).astype(np.float16), known
+
+
+def prepare_case(case: Path, plan: Path, device: str = "cpu"):
+    """case_inputs, with the plan's dose (1 is the prescription) between the two."""
+    with np.load(plan) as data:
+        inputs, known = case_inputs(Case.load(case, device), *(
+            data[name] for name in ("isocentre", "gantry", "beam", "beamlets")))
+        return inputs, (_halve(data["dose"]) / PRESCRIPTION).astype(np.float16), known
 
 
 def prepare(cases: Path, library: Path, out: Path, device: str) -> int:
@@ -135,8 +150,9 @@ class DoseNet(nn.Module):
             kept.append(x)
         x = kept.pop()
         for block in self.up:
-            x = F.interpolate(x, scale_factor=2, mode="trilinear")
-            x = block(torch.cat([x, kept.pop()], 1))
+            finer = kept.pop()
+            x = F.interpolate(x, size=finer.shape[2:], mode="trilinear")
+            x = block(torch.cat([x, finer], 1))
         return self.out(x)[:, 0]
 
 
