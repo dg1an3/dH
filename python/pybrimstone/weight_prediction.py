@@ -22,7 +22,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .dose_prediction import CHANNELS, FOLDS, OPTIONAL, ORGANS, SPACING, DoseNet, case_inputs, folds
+from .dose_prediction import (
+    CHANNELS, FOLDS, OPTIONAL, ORGANS, SPACING, DoseNet, case_inputs, folds, from_centre)
 from .dose_prediction import predict as predict_dose
 from .lung_plan import GOALS, PRESCRIPTION, Case, LungPlan, dose_matrix, figure, optimize_plan
 from .plan_library import Recipe, moved_statistics
@@ -182,7 +183,7 @@ def predicted_weights(
     gantry, device = np.array([b.gantry for b in beams]), case.masks["Body"].device
     inputs, known = case_inputs(case, beams[0].isocentre, gantry, beam, beamlets)
     x = weight_input(torch.from_numpy(inputs).to(device), torch.tensor(known, device=device),
-                     dose_net, beams[0].isocentre, gantry,
+                     dose_net, from_centre(case, beams[0].isocentre), gantry,
                      maps(beam, beamlets, size, beams=len(beams)), size)
     u, v = places(beamlets, size).T
     return predict(weight_net, x)[beam, u, v]

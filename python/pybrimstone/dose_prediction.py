@@ -76,6 +76,13 @@ def open_beams(
     return total.reshape(density.shape)
 
 
+def from_centre(case: Case, position) -> np.ndarray:
+    """A position (x, y, z), from the middle of the grid: that is where the networks' origin is."""
+    shape, volume = np.array(case.density.values.shape[::-1]), case.density
+    middle = np.array(volume.origin) + (shape - 1) / 2 * np.array(volume.spacing)
+    return np.asarray(position, dtype=float) - middle
+
+
 def case_inputs(
     case: Case, isocentre: np.ndarray, gantry: np.ndarray, beam: np.ndarray, beamlets: np.ndarray,
 ) -> tuple[np.ndarray, list[bool]]:
@@ -94,8 +101,8 @@ def case_inputs(
                 - distance_transform_edt(masks[0], sampling=spacing))
     channels = [_halve(values) for values in (
         case.density.values.cpu().numpy(), *masks, body, distance / 50)]
-    beams = open_beams(torch.from_numpy(channels[0]).to(case.masks["Body"].device), isocentre,
-                       gantry, beam, beamlets)
+    beams = open_beams(torch.from_numpy(channels[0]).to(case.masks["Body"].device),
+                       from_centre(case, isocentre), gantry, beam, beamlets)
     channels.append(beams.cpu().numpy() / 5 * (channels[6] > 0))
     return np.stack(channels).astype(np.float16), known
 

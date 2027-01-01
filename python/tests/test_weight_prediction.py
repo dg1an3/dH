@@ -1,6 +1,7 @@
 """Tests of weight_prediction.py, on the made-up patient of test_lung_plan."""
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -90,6 +91,17 @@ def test_predicted_weights_see_what_was_prepared(path, tmp_path, monkeypatch):  
     assert len(seen[0]) == len(CHANNELS) and SPACING == 6
     assert weights.shape == (sum(len(b.beamlets) for b in beams),)
     assert 0 <= weights.min() and weights.max() <= 0.2
+
+
+def test_weights_do_not_depend_on_the_origin(path):  # noqa: F811
+    weights = []
+    for shift in (0.0, 250.0):  # a CT has the scanner's coordinates
+        case = Case.load(path)
+        case.density = replace(case.density, origin=tuple(
+            o + shift for o in case.density.origin))
+        beams, _ = dose_matrix(case, margin=12.0, beams=5, beamlet=12.0, **COARSE)
+        weights.append(predicted_weights(case, beams, *nets()))
+    assert torch.allclose(*weights, atol=1e-5)
 
 
 def test_optimizer_starts_from_the_weights(path):  # noqa: F811
