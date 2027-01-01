@@ -123,7 +123,7 @@ def _contours(folder: Path) -> dict[str, list[np.ndarray]]:
         loops = [np.array(c.ContourData, dtype=float).reshape(-1, 3)
                  for c in getattr(roi, "ContourSequence", []) if len(c.ContourData) >= 9]
         if loops:
-            out[re.sub(r"[_ ]?c?\d\d$", "", names[roi.ReferencedROINumber])] = loops
+            out[re.sub(r"[_ ]?c?\d\d$", "", names[roi.ReferencedROINumber]).rstrip("_ ")] = loops
     return out
 
 
